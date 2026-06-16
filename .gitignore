@@ -1,0 +1,50 @@
+# --- Secrets ---
+kaggle.json
+.env
+*.pem
+**/secrets/
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# --- Data & model artifacts (these live in Kaggle datasets, NOT git) ---
+data/raw/
+data/processed/
+*.mp4
+*.mkv
+*.avi
+*.wav
+*.npy
+*.npz
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+features/
+checkpoints/
+
+# --- Heavy run artifacts (KEEP provenance.json + configs, drop the bulk) ---
+experiments/**/*.pt
+experiments/**/*.ckpt
+experiments/**/*.npy
+experiments/**/*.npz
+experiments/**/*.log
+wandb/
+
+# --- OS / IDE ---
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

@@ -1,0 +1,17 @@
+# Kaggle pre-installs torch/numpy/pandas/scikit-learn; pinned here for local dev.
+torch>=2.4
+torchvision>=0.19
+numpy>=1.26
+pandas>=2.0
+scikit-learn>=1.3          # linear probes (Phase 0 kill-test + T3)
+# --- V-JEPA 2 backbone ---
+transformers>=4.46         # VJEPA2Model / AutoModel; use `pip install -U` on Kaggle
+torchcodec>=0.1            # video decoding per HF example (needs ffmpeg); fallback: decord / av
+einops>=0.7
+# --- config / tracking / utils ---
+pyyaml>=6.0
+tqdm>=4.66
+wandb>=0.17                # optional provenance tracking
+matplotlib>=3.8
+# --- orchestration ---
+kaggle>=1.6                # local CLI: kernels push / status / output
