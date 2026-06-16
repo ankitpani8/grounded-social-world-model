@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=68", "setuptools-scm"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -15,6 +15,9 @@ dependencies = [
   "einops>=0.7",
   "pyyaml>=6.0",
   "tqdm>=4.66",
+  "wandb>=0.17",
+  "huggingface_hub>=0.23",
+  "webdataset>=0.2",
 ]
 
 [tool.setuptools.packages.find]
