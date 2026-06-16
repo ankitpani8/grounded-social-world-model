@@ -1,0 +1,68 @@
+{
+  "task": "T1_smoke",
+  "utc": "2026-06-16T16:05:17.276244",
+  "env": "local",
+  "dataset_id": "facebook/seamless-interaction",
+  "shard": "improvised/dev/0000/0000.tar",
+  "sessions_target": 2,
+  "hf_token_present": true,
+  "window_frames": 64,
+  "window_stride": 64,
+  "shard_roundtrip_bytes": 17726,
+  "shard_sanity": "PASS",
+  "verdict": "PASS",
+  "sessions": [
+    {
+      "session_id": "V00_S0809_I00000309_P0947",
+      "n_windows": 74,
+      "video_frames": 4980,
+      "emotion_frames": 4980,
+      "alignment_delta": 0,
+      "label_counts": [
+        0,
+        0,
+        0,
+        0,
+        53,
+        20,
+        0,
+        1
+      ],
+      "first_window": {
+        "start": 0,
+        "end": 64,
+        "label": 4,
+        "decoded_hw": [
+          569,
+          320
+        ]
+      }
+    },
+    {
+      "session_id": "V00_S1061_I00000168_P0731",
+      "n_windows": 106,
+      "video_frames": 6840,
+      "emotion_frames": 6840,
+      "alignment_delta": 0,
+      "label_counts": [
+        8,
+        0,
+        0,
+        0,
+        42,
+        51,
+        0,
+        5
+      ],
+      "first_window": {
+        "start": 0,
+        "end": 64,
+        "label": 5,
+        "decoded_hw": [
+          569,
+          320
+        ]
+      }
+    }
+  ]
+}

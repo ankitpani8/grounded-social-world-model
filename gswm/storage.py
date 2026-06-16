@@ -106,6 +106,29 @@ def load_feature_shard(
     return dict(np.load(local_path, allow_pickle=False))
 
 
+def upload_artifact(
+    local_path: Path,
+    path_in_repo: str,
+    token: str,
+    repo_id: str = FEATURE_REPO_ID,
+    repo_type: str = "dataset",
+) -> None:
+    """Upload an arbitrary local file (consolidated cache, meta.json, …) to HF.
+
+    Dual-writes are not done here — the caller is responsible for writing the
+    local file. Use this for the per-experiment consolidated outputs that sit
+    alongside the per-K shards.
+    """
+    api = _api(token)
+    api.create_repo(repo_id, repo_type=repo_type, exist_ok=True, private=True)
+    api.upload_file(
+        path_or_fileobj=str(local_path),
+        path_in_repo=path_in_repo,
+        repo_id=repo_id,
+        repo_type=repo_type,
+    )
+
+
 # ── Model checkpoints ─────────────────────────────────────────────────────────
 
 def save_checkpoint(

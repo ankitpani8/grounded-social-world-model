@@ -14,8 +14,9 @@ Read both if they are not already in context.
 Do not start coding until you know which task (T0/T1/T2/…) is next.
 
 ## Current focus
-**Phase 0 — the kill-test.** T0 + pipeline wiring: DONE & green (access, W&B, HF all validated).
-**Next task: T1** (frozen V-JEPA 2 feature extraction, GPU kernel). Then T2 (probe + verdict).
+**Phase 0 — the kill-test.** T0 + pipeline wiring DONE & green. T1 (frozen V-JEPA 2 feature
+extraction) is **wired + locally smoke-green**; awaiting Kaggle GPU run via
+`./kaggle/push.sh kaggle/kernels/t1_extract`. Then T2 (probe + verdict).
 *(Update this line at each task/phase boundary.)*
 
 ## Rules of engagement (IMPORTANT)

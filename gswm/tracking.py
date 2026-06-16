@@ -113,18 +113,58 @@ def init_run(
     return run
 
 
-def write_provenance(phase: str, d: dict[str, Any]) -> Path:
-    """Write experiments/<phase>/provenance.json and mirror to wandb.summary."""
+def write_provenance(
+    phase: str,
+    d: dict[str, Any],
+    task: str | None = None,
+) -> Path:
+    """Write experiments/<phase>/provenance.json and mirror to wandb.summary.
+
+    Backward-compat: with ``task=None`` (legacy callers), ``d`` overwrites
+    the file as-is.
+
+    Phase-aware: with ``task=<name>``, the record is merged under
+    ``payload["tasks"][task]``. The first call against a flat legacy file
+    migrates the existing record under its own ``task`` key so prior tasks'
+    provenance is preserved. The file therefore accumulates one entry per
+    task within a phase, matching CONVENTIONS.md (provenance is canonical
+    per phase).
+    """
     out_dir = PROJECT_ROOT / "experiments" / phase
     out_dir.mkdir(parents=True, exist_ok=True)
     out_path = out_dir / "provenance.json"
+
+    if task is None:
+        payload: dict[str, Any] = d
+    else:
+        existing: dict[str, Any] = {}
+        if out_path.exists():
+            try:
+                with open(out_path) as f:
+                    existing = json.load(f) or {}
+            except Exception:
+                existing = {}
+        if "tasks" not in existing:
+            # Migrate legacy flat record (if any) into the task-keyed shape.
+            legacy_task = (existing or {}).get("task") or "legacy"
+            existing = {
+                "phase": phase,
+                "tasks": ({legacy_task: existing} if existing else {}),
+            }
+        existing["phase"] = phase
+        existing["tasks"][task] = d
+        payload = existing
+
     with open(out_path, "w") as f:
-        json.dump(d, f, indent=2)
+        json.dump(payload, f, indent=2)
 
     try:
         import wandb
         if wandb.run is not None:
-            wandb.run.summary.update(d)
+            if task is not None:
+                wandb.run.summary.update({f"{task}.{k}": v for k, v in d.items()})
+            else:
+                wandb.run.summary.update(d)
     except Exception:
         pass
 

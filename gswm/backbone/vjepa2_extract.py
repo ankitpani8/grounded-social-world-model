@@ -1,0 +1,512 @@
+"""Frozen V-JEPA 2 feature extraction with shard-and-resume (Phase 0 / T1).
+
+Pipeline
+--------
+1. List shards under ``dataset_prefix`` in ``facebook/seamless-interaction``.
+2. Stream sessions; for each session enumerate non-overlapping ``window_frames``
+   windows and label each with ``argmax(mean(emotion_scores[start:end]))``
+   (same frames as fed to V-JEPA — temporal alignment is exact).
+3. Keep windows whose class is still below ``target_per_class`` until all 8
+   classes are filled (``target_per_class * n_classes`` windows in total).
+4. For each kept window: mean-pool the encoder's ``last_hidden_state`` over the
+   patch + temporal token axis → one fixed-length vector.
+5. Every ``shard_size`` windows, flush a ``part_NNNN.npz`` to
+   ``features/<experiment>/`` on the HF feature repo + ``/kaggle/working``.
+6. At end, consolidate ``features.npy / labels.npy / group_ids.npy /
+   window_starts.npy / meta.json`` and upload alongside the shards.
+
+Resume: on startup, every existing shard under the experiment prefix on HF is
+pulled, decoded, and merged into the running ``class_counts`` and ``done_set``
+so a re-run picks up where the previous one left off (CONVENTIONS.md §3).
+
+This module is imported by both the CPU smoke test and the Kaggle GPU kernel.
+"""
+from __future__ import annotations
+
+import datetime
+import json
+import os
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+from ..data.seamless import (
+    DATASET_ID,
+    N_EMOTION_CLASSES,
+    assemble_window,
+    decode_video_frames,
+    enumerate_windows,
+    iter_sessions,
+    list_shard_paths,
+    shard_url,
+)
+from ..storage import (
+    FEATURE_REPO_ID,
+    list_feature_shards,
+    load_feature_shard,
+    upload_artifact,
+    upload_feature_shard,
+)
+from ..tracking import init_run, write_provenance
+
+
+# ── Config ───────────────────────────────────────────────────────────────────
+
+@dataclass
+class ExtractConfig:
+    phase: str = "phase0"
+    task: str = "T1"
+    experiment: str = "phase0-t1-vjepa-ext"
+
+    model_id: str = "facebook/vjepa2-vitl-fpc64-256"
+
+    dataset_id: str = DATASET_ID
+    dataset_prefix: str = "improvised/dev/"
+
+    target_per_class: int = 100
+    n_classes: int = N_EMOTION_CLASSES
+    window_frames: int = 64
+    window_stride: int = 64
+    min_valid_frac: float = 0.5
+
+    shard_size: int = 100
+    max_short_side: int = 320      # video decode cap to keep RAM bounded
+    max_sessions_scan: int = 400   # hard upper bound across all shards
+
+    feature_repo_id: str = FEATURE_REPO_ID
+    output_dir: Path = field(default_factory=lambda: Path("/kaggle/working"))
+
+    hf_token: str | None = None
+    wandb_token: str | None = None
+
+    device_map: str = "auto"
+    seed: int = 0
+
+    # Test hook: when True, skip model load + HF push; use random features.
+    # Only the local smoke test should set this.
+    dry_run: bool = False
+
+
+# ── Model ────────────────────────────────────────────────────────────────────
+
+def _load_model(cfg: ExtractConfig):
+    """Load V-JEPA 2 frozen in fp16. Returns (model, processor)."""
+    import torch
+    from transformers import AutoModel, AutoVideoProcessor
+
+    processor = AutoVideoProcessor.from_pretrained(cfg.model_id)
+    model = AutoModel.from_pretrained(
+        cfg.model_id,
+        torch_dtype=torch.float16,
+        device_map=cfg.device_map,
+    )
+    model.eval()
+    return model, processor
+
+
+def _process_video_inputs(processor, window_frames: np.ndarray):
+    """Adapt to differences in AutoVideoProcessor signatures across transformers
+    versions. ``window_frames`` is ``(T, H, W, 3) uint8``."""
+    # Preferred form for V-JEPA 2 processors: pass the frame array directly.
+    try:
+        return processor(window_frames, return_tensors="pt")
+    except Exception:
+        pass
+    # Fallback 1: keyword ``videos=`` with a list-of-videos.
+    try:
+        return processor(videos=[window_frames], return_tensors="pt")
+    except Exception:
+        pass
+    # Fallback 2: list of frames.
+    return processor(list(window_frames), return_tensors="pt")
+
+
+def _extract_one(model, processor, window_frames: np.ndarray) -> np.ndarray:
+    """Run V-JEPA on ``(T, H, W, 3) uint8`` → mean-pool → ``(D,)`` fp32."""
+    import torch
+
+    inputs = _process_video_inputs(processor, window_frames)
+    device = next(model.parameters()).device
+    inputs = {k: v.to(device) for k, v in inputs.items()}
+    with torch.no_grad():
+        outputs = model(**inputs)
+    # last_hidden_state: (B=1, N_patches × N_temporal, D).
+    feats = outputs.last_hidden_state.mean(dim=1).squeeze(0)
+    return feats.float().cpu().numpy()
+
+
+# ── Resume ───────────────────────────────────────────────────────────────────
+
+def _load_existing_state(cfg: ExtractConfig):
+    """Pull every existing shard on HF for ``cfg.experiment`` and rebuild
+    running state. Returns:
+        (feats_chunks, labels_chunks, gids_chunks, starts_chunks,
+         done_set, next_shard_idx, class_counts).
+    """
+    feats_chunks: list[np.ndarray] = []
+    labels_chunks: list[np.ndarray] = []
+    gids_chunks: list[np.ndarray] = []
+    starts_chunks: list[np.ndarray] = []
+    done_set: set[tuple[str, int]] = set()
+    class_counts = [0] * cfg.n_classes
+
+    if not cfg.hf_token:
+        return feats_chunks, labels_chunks, gids_chunks, starts_chunks, done_set, 0, class_counts
+
+    try:
+        indices = list_feature_shards(
+            cfg.experiment, cfg.hf_token, repo_id=cfg.feature_repo_id,
+        )
+    except Exception as e:
+        print(f"[T1] Resume: list_feature_shards failed ({e}); starting fresh.")
+        return feats_chunks, labels_chunks, gids_chunks, starts_chunks, done_set, 0, class_counts
+
+    local_cache = Path(cfg.output_dir) / "_resume_shards"
+    local_cache.mkdir(parents=True, exist_ok=True)
+
+    for idx in indices:
+        try:
+            d = load_feature_shard(
+                cfg.experiment, idx, cfg.hf_token, local_cache,
+                repo_id=cfg.feature_repo_id,
+            )
+        except Exception as e:
+            print(f"[T1] Resume: shard {idx:04d} skipped ({e})")
+            continue
+        feats_chunks.append(d["features"])
+        labels_chunks.append(d["labels"])
+        gids_chunks.append(d["group_ids"])
+        starts_chunks.append(d["window_starts"])
+        for g, s in zip(d["group_ids"], d["window_starts"]):
+            done_set.add((str(g), int(s)))
+        for c in d["labels"]:
+            class_counts[int(c)] += 1
+
+    next_shard_idx = (indices[-1] + 1) if indices else 0
+    return (
+        feats_chunks, labels_chunks, gids_chunks, starts_chunks,
+        done_set, next_shard_idx, class_counts,
+    )
+
+
+# ── Main pipeline ────────────────────────────────────────────────────────────
+
+def run_extraction(cfg: ExtractConfig) -> dict[str, Any]:
+    """End-to-end T1 extraction. Returns the T1 provenance record (also written
+    to ``experiments/<phase>/provenance.json`` under ``tasks.T1_vjepa_extract``).
+    """
+    cfg.output_dir = Path(cfg.output_dir)
+    cfg.output_dir.mkdir(parents=True, exist_ok=True)
+
+    # ── Tracking ────────────────────────────────────────────────────────────
+    if cfg.wandb_token:
+        os.environ["WANDB_API_KEY"] = cfg.wandb_token
+    run = None
+    if not cfg.dry_run:
+        run = init_run(
+            cfg.phase, cfg.task,
+            config={
+                "model_id": cfg.model_id,
+                "dataset_id": cfg.dataset_id,
+                "dataset_prefix": cfg.dataset_prefix,
+                "target_per_class": cfg.target_per_class,
+                "n_classes": cfg.n_classes,
+                "window_frames": cfg.window_frames,
+                "window_stride": cfg.window_stride,
+                "min_valid_frac": cfg.min_valid_frac,
+                "shard_size": cfg.shard_size,
+                "experiment": cfg.experiment,
+            },
+            seed=cfg.seed,
+        )
+
+    # ── Resume ──────────────────────────────────────────────────────────────
+    (feats_chunks, labels_chunks, gids_chunks, starts_chunks,
+     done_set, next_shard, class_counts) = _load_existing_state(cfg)
+    target_total = cfg.target_per_class * cfg.n_classes
+    print(f"[T1] Resume: {sum(class_counts)}/{target_total} windows done; "
+          f"per-class={class_counts}; next_shard={next_shard}")
+
+    # ── Model ───────────────────────────────────────────────────────────────
+    needed_total = target_total - sum(class_counts)
+    if cfg.dry_run:
+        print("[T1] DRY RUN — skipping model load (will use random features).")
+        model = processor = None
+    elif needed_total <= 0:
+        print("[T1] All windows already extracted; skipping model load.")
+        model = processor = None
+    else:
+        print(f"[T1] Loading {cfg.model_id} (fp16, device_map={cfg.device_map}) …")
+        model, processor = _load_model(cfg)
+
+    # ── Pending shard buffer ────────────────────────────────────────────────
+    buf_feats: list[np.ndarray] = []
+    buf_labels: list[int] = []
+    buf_gids: list[str] = []
+    buf_starts: list[int] = []
+
+    def _flush_shard() -> None:
+        nonlocal next_shard
+        if not buf_feats:
+            return
+        max_len = max(len(s) for s in buf_gids)
+        arrays = {
+            "features": np.stack(buf_feats).astype(np.float32),
+            "labels": np.array(buf_labels, dtype=np.int64),
+            "group_ids": np.array(buf_gids, dtype=f"<U{max(1, max_len)}"),
+            "window_starts": np.array(buf_starts, dtype=np.int64),
+        }
+        if cfg.dry_run or not cfg.hf_token:
+            # Local-only write
+            local = cfg.output_dir / "features" / cfg.experiment / f"part_{next_shard:04d}.npz"
+            local.parent.mkdir(parents=True, exist_ok=True)
+            np.savez(local, **arrays)
+            print(f"[T1] (dry) shard {next_shard:04d}: wrote {len(buf_feats)} windows → {local}")
+        else:
+            upload_feature_shard(
+                cfg.experiment, next_shard, arrays, cfg.hf_token,
+                repo_id=cfg.feature_repo_id,
+            )
+            print(f"[T1] shard {next_shard:04d}: uploaded {len(buf_feats)} windows")
+        feats_chunks.append(arrays["features"])
+        labels_chunks.append(arrays["labels"])
+        gids_chunks.append(arrays["group_ids"])
+        starts_chunks.append(arrays["window_starts"])
+        if run is not None:
+            run.log({"shard_idx": next_shard, "windows_total": sum(class_counts)})
+        buf_feats.clear(); buf_labels.clear()
+        buf_gids.clear(); buf_starts.clear()
+        next_shard += 1
+
+    # ── Enumerate shards ────────────────────────────────────────────────────
+    print(f"[T1] Listing shards under {cfg.dataset_prefix} on {cfg.dataset_id} …")
+    shard_paths = list_shard_paths(
+        cfg.dataset_prefix, cfg.hf_token, repo_id=cfg.dataset_id,
+    )
+    print(f"[T1] Found {len(shard_paths)} shards.")
+
+    shards_consumed: list[str] = []
+    sessions_consumed = 0
+    done_extraction = sum(class_counts) >= target_total
+    rng = np.random.default_rng(cfg.seed)  # for dry-run feature stand-in
+
+    for shard_path in shard_paths:
+        if done_extraction or sessions_consumed >= cfg.max_sessions_scan:
+            break
+        shards_consumed.append(shard_path)
+        url = shard_url(shard_path, repo_id=cfg.dataset_id)
+        print(f"[T1] Streaming shard {shard_path} …")
+
+        for session_id, mp4_bytes, npz in iter_sessions(url, cfg.hf_token):
+            sessions_consumed += 1
+            emo = npz.get("movement:emotion_scores")
+            is_valid = npz.get("movement:is_valid")
+            if emo is None:
+                continue
+
+            try:
+                windows = enumerate_windows(
+                    emo, is_valid,
+                    window_frames=cfg.window_frames,
+                    stride=cfg.window_stride,
+                    min_valid_frac=cfg.min_valid_frac,
+                )
+            except Exception as e:
+                print(f"[T1] window enumeration failed for {session_id}: {e}")
+                continue
+
+            keep: list[tuple[int, int, int]] = []
+            for s, e_, c in windows:
+                if (session_id, s) in done_set:
+                    continue
+                if class_counts[c] >= cfg.target_per_class:
+                    continue
+                keep.append((s, e_, c))
+
+            if not keep:
+                continue
+
+            all_indices = sorted({i for (s, e_, _) in keep for i in range(s, e_)})
+            try:
+                frame_dict = decode_video_frames(
+                    mp4_bytes, all_indices, max_short_side=cfg.max_short_side,
+                )
+            except Exception as ex:
+                print(f"[T1] decode failed for session {session_id}: {ex}")
+                continue
+            decoded_idx = set(frame_dict.keys())
+
+            for s, e_, c in keep:
+                if class_counts[c] >= cfg.target_per_class:
+                    continue
+                if not all(i in decoded_idx for i in range(s, e_)):
+                    print(f"[T1] session {session_id} window {s}-{e_}: "
+                          f"missing frames after decode, skipping")
+                    continue
+                window_arr = assemble_window(frame_dict, s, e_)
+                t0 = time.time()
+                try:
+                    if cfg.dry_run or model is None:
+                        feat = rng.standard_normal(1024).astype(np.float32)
+                    else:
+                        feat = _extract_one(model, processor, window_arr)
+                except Exception as ex:
+                    print(f"[T1] V-JEPA failed for {session_id} {s}-{e_}: {ex}")
+                    continue
+                dt = time.time() - t0
+
+                buf_feats.append(feat)
+                buf_labels.append(int(c))
+                buf_gids.append(str(session_id))
+                buf_starts.append(int(s))
+                class_counts[c] += 1
+                done_set.add((str(session_id), int(s)))
+
+                if run is not None:
+                    run.log({
+                        f"class_{c}_count": class_counts[c],
+                        "windows_total": sum(class_counts),
+                        "extract_seconds": dt,
+                    })
+
+                if len(buf_feats) >= cfg.shard_size:
+                    _flush_shard()
+
+                if sum(class_counts) >= target_total:
+                    done_extraction = True
+                    break
+
+            del frame_dict
+
+            if done_extraction or sessions_consumed >= cfg.max_sessions_scan:
+                break
+
+    _flush_shard()
+
+    # ── Consolidate ─────────────────────────────────────────────────────────
+    if feats_chunks:
+        features = np.concatenate(feats_chunks, axis=0).astype(np.float32)
+        labels = np.concatenate(labels_chunks, axis=0).astype(np.int64)
+        # Re-normalise dtype across resumed shards (different <U widths).
+        gids_str = np.concatenate(
+            [np.asarray(g, dtype=str) for g in gids_chunks], axis=0,
+        )
+        starts_arr = np.concatenate(starts_chunks, axis=0).astype(np.int64)
+    else:
+        features = np.zeros((0, 0), dtype=np.float32)
+        labels = np.zeros((0,), dtype=np.int64)
+        gids_str = np.array([], dtype=str)
+        starts_arr = np.zeros((0,), dtype=np.int64)
+
+    consolidated_dir = cfg.output_dir / "features" / cfg.experiment / "consolidated"
+    consolidated_dir.mkdir(parents=True, exist_ok=True)
+    np.save(consolidated_dir / "features.npy", features)
+    np.save(consolidated_dir / "labels.npy", labels)
+    np.save(consolidated_dir / "group_ids.npy", gids_str)
+    np.save(consolidated_dir / "window_starts.npy", starts_arr)
+
+    final_counts = [int((labels == c).sum()) for c in range(cfg.n_classes)]
+    meta = {
+        "experiment": cfg.experiment,
+        "phase": cfg.phase,
+        "task": cfg.task,
+        "dataset_id": cfg.dataset_id,
+        "dataset_prefix": cfg.dataset_prefix,
+        "shards_consumed": shards_consumed,
+        "sessions_scanned": sessions_consumed,
+        "model_id": cfg.model_id,
+        "model_dtype": "float16",
+        "model_frozen": True,
+        "windowing": {
+            "frames_per_window": cfg.window_frames,
+            "stride_between_window_starts": cfg.window_stride,
+            "frame_subsampling": "none — contiguous source frames at native fps",
+            "min_valid_frac": cfg.min_valid_frac,
+            "video_decode_max_short_side": cfg.max_short_side,
+        },
+        "pooling": (
+            "mean over the (patch × temporal) token axis of "
+            "encoder.last_hidden_state → (D,)"
+        ),
+        "feature_dim": (int(features.shape[1]) if features.ndim == 2 and features.size else None),
+        "label_scheme": (
+            "argmax(mean(movement:emotion_scores[start:start+W])) — "
+            "labelled over the same frames fed to V-JEPA"
+        ),
+        "n_classes": cfg.n_classes,
+        "n_windows": int(labels.shape[0]),
+        "class_distribution": final_counts,
+        "target_per_class": cfg.target_per_class,
+        "shard_size": cfg.shard_size,
+        "feature_repo": cfg.feature_repo_id,
+        "utc": datetime.datetime.utcnow().isoformat(),
+        "dry_run": cfg.dry_run,
+    }
+    with open(consolidated_dir / "meta.json", "w") as f:
+        json.dump(meta, f, indent=2)
+
+    # ── Upload consolidated ─────────────────────────────────────────────────
+    if not cfg.dry_run and cfg.hf_token:
+        for name in (
+            "features.npy", "labels.npy", "group_ids.npy",
+            "window_starts.npy", "meta.json",
+        ):
+            try:
+                upload_artifact(
+                    consolidated_dir / name,
+                    f"features/{cfg.experiment}/consolidated/{name}",
+                    cfg.hf_token,
+                    repo_id=cfg.feature_repo_id,
+                )
+                print(f"[T1] consolidated/{name} uploaded")
+            except Exception as e:
+                print(f"[T1] consolidated/{name} upload FAILED: {e}")
+
+    # ── Provenance ──────────────────────────────────────────────────────────
+    balanced = all(c >= cfg.target_per_class for c in final_counts)
+    verdict = "T1_COMPLETE" if balanced else "T1_PARTIAL"
+    prov = {
+        "task": "T1_vjepa_extract",
+        "phase": cfg.phase,
+        "experiment": cfg.experiment,
+        "model_id": cfg.model_id,
+        "dataset_id": cfg.dataset_id,
+        "dataset_prefix": cfg.dataset_prefix,
+        "windowing": meta["windowing"],
+        "pooling": meta["pooling"],
+        "feature_dim": meta["feature_dim"],
+        "n_windows": meta["n_windows"],
+        "n_classes": cfg.n_classes,
+        "class_distribution": final_counts,
+        "target_per_class": cfg.target_per_class,
+        "shards_uploaded_through": next_shard,
+        "dataset_shards_consumed": shards_consumed,
+        "sessions_scanned": sessions_consumed,
+        "feature_repo": cfg.feature_repo_id,
+        "consolidated_artifacts": [
+            f"features/{cfg.experiment}/consolidated/{n}"
+            for n in (
+                "features.npy", "labels.npy", "group_ids.npy",
+                "window_starts.npy", "meta.json",
+            )
+        ],
+        "utc": meta["utc"],
+        "verdict": verdict,
+        "dry_run": cfg.dry_run,
+    }
+    if not cfg.dry_run:
+        write_provenance(cfg.phase, prov, task="T1_vjepa_extract")
+
+    if run is not None:
+        run.summary.update({
+            "n_windows": meta["n_windows"],
+            "feature_dim": meta["feature_dim"],
+            "verdict": verdict,
+            **{f"class_{i}_count": v for i, v in enumerate(final_counts)},
+        })
+        run.finish()
+
+    return prov
