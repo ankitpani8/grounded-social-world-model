@@ -79,6 +79,10 @@ class ExtractConfig:
     max_windows_scanned: int = 20_000 # hard cap on windows enumerated (rare-
     # class safety net: balanced accuracy tolerates imbalance, so we'd rather
     # stop and accept skew than chase a rare class until the GPU budget burns).
+    wall_clock_budget_seconds: float = 4500.0  # 75-min hard ceiling on the
+    # extraction loop; on expiry, flush whatever we have, consolidate, and
+    # mark termination_cause=wall_clock_budget. Prevents the kernel from
+    # ever silently hanging within Kaggle's 12-hour limit.
 
     feature_repo_id: str = FEATURE_REPO_ID
     output_dir: Path = field(default_factory=lambda: Path("/kaggle/working"))
@@ -306,20 +310,53 @@ def run_extraction(cfg: ExtractConfig) -> dict[str, Any]:
         next_shard += 1
 
     # ── Enumerate shards ────────────────────────────────────────────────────
-    print(f"[T1] Listing shards under {cfg.dataset_prefix} on {cfg.dataset_id} …")
+    t_loop_start = time.time()
+    print(f"[T1] Listing shards under {cfg.dataset_prefix} on {cfg.dataset_id} …", flush=True)
+    t_list = time.time()
     shard_paths = list_shard_paths(
         cfg.dataset_prefix, cfg.hf_token, repo_id=cfg.dataset_id,
     )
-    print(f"[T1] Found {len(shard_paths)} shards.")
+    print(f"[T1] Found {len(shard_paths)} shards "
+          f"(list took {time.time()-t_list:.1f}s).", flush=True)
 
     shards_consumed: list[str] = []
     sessions_consumed = 0
     windows_scanned = 0  # all enumerated windows, before filtering
+    extract_seconds_total = 0.0
     termination_cause: str | None = None
     done_extraction = sum(class_counts) >= target_total
     if done_extraction:
         termination_cause = "balanced_target_reached_on_resume"
     rng = np.random.default_rng(cfg.seed)  # for dry-run feature stand-in
+
+    def _elapsed() -> float:
+        return time.time() - t_loop_start
+
+    def _checkpoint(extra: dict[str, Any] | None = None) -> None:
+        """Write a tiny progress.json after every shard flush so we have
+        visible state even if the kernel later hangs or hits a wall-clock
+        timeout (Kaggle still saves /kaggle/working in those cases)."""
+        cp = {
+            "experiment": cfg.experiment,
+            "elapsed_seconds": round(_elapsed(), 1),
+            "sessions_consumed": sessions_consumed,
+            "windows_scanned": windows_scanned,
+            "windows_extracted_total": sum(class_counts),
+            "class_counts": list(class_counts),
+            "shards_uploaded_through": next_shard,
+            "shards_consumed": list(shards_consumed),
+            "termination_cause": termination_cause,
+            "extract_seconds_total": round(extract_seconds_total, 1),
+            "utc": datetime.datetime.utcnow().isoformat(),
+        }
+        if extra:
+            cp.update(extra)
+        try:
+            (cfg.output_dir / "progress.json").write_text(json.dumps(cp, indent=2))
+        except Exception:
+            pass
+
+    _checkpoint()
 
     for shard_path in shard_paths:
         if done_extraction:
@@ -330,14 +367,26 @@ def run_extraction(cfg: ExtractConfig) -> dict[str, Any]:
         if windows_scanned >= cfg.max_windows_scanned:
             termination_cause = "max_windows_scanned"
             break
+        if _elapsed() >= cfg.wall_clock_budget_seconds:
+            termination_cause = "wall_clock_budget"
+            print(f"[T1] wall-clock budget {cfg.wall_clock_budget_seconds:.0f}s "
+                  f"reached at outer shard loop; stopping.", flush=True)
+            break
         shards_consumed.append(shard_path)
         url = shard_url(shard_path, repo_id=cfg.dataset_id)
-        print(f"[T1] Streaming shard {shard_path} …")
+        print(f"[T1] [{_elapsed():.0f}s] Streaming shard {shard_path} "
+              f"(progress: {sum(class_counts)}/{target_total} windows, "
+              f"per-class={class_counts}) …", flush=True)
 
         for session_id, mp4_bytes, npz in iter_sessions(url, cfg.hf_token):
             sessions_consumed += 1
             if sessions_consumed > cfg.max_sessions_scan:
                 termination_cause = "max_sessions_scan"
+                break
+            if _elapsed() >= cfg.wall_clock_budget_seconds:
+                termination_cause = "wall_clock_budget"
+                print(f"[T1] wall-clock budget reached mid-session; stopping.",
+                      flush=True)
                 break
             conv_id, _participant = derive_conversation_id(str(session_id))
             emo = npz.get("movement:emotion_scores")
@@ -353,9 +402,14 @@ def run_extraction(cfg: ExtractConfig) -> dict[str, Any]:
                     min_valid_frac=cfg.min_valid_frac,
                 )
             except Exception as e:
-                print(f"[T1] window enumeration failed for {session_id}: {e}")
+                print(f"[T1] window enumeration failed for {session_id}: {e}",
+                      flush=True)
                 continue
             windows_scanned += len(windows)
+            print(f"[T1] [{_elapsed():.0f}s]   session {session_id} "
+                  f"mp4={len(mp4_bytes)/1e6:.1f}MB "
+                  f"frames={emo.shape[0]} windows={len(windows)} "
+                  f"conv={conv_id}", flush=True)
 
             keep: list[tuple[int, int, int]] = []
             for s, e_, c in windows:
@@ -386,7 +440,7 @@ def run_extraction(cfg: ExtractConfig) -> dict[str, Any]:
                     continue
                 if not all(i in decoded_idx for i in range(s, e_)):
                     print(f"[T1] session {session_id} window {s}-{e_}: "
-                          f"missing frames after decode, skipping")
+                          f"missing frames after decode, skipping", flush=True)
                     continue
                 window_arr = assemble_window(frame_dict, s, e_)
                 t0 = time.time()
@@ -396,9 +450,11 @@ def run_extraction(cfg: ExtractConfig) -> dict[str, Any]:
                     else:
                         feat = _extract_one(model, processor, window_arr)
                 except Exception as ex:
-                    print(f"[T1] V-JEPA failed for {session_id} {s}-{e_}: {ex}")
+                    print(f"[T1] V-JEPA failed for {session_id} {s}-{e_}: {ex}",
+                          flush=True)
                     continue
                 dt = time.time() - t0
+                extract_seconds_total += dt
 
                 buf_feats.append(feat)
                 buf_labels.append(int(c))
@@ -417,6 +473,7 @@ def run_extraction(cfg: ExtractConfig) -> dict[str, Any]:
 
                 if len(buf_feats) >= cfg.shard_size:
                     _flush_shard()
+                    _checkpoint()
 
                 if sum(class_counts) >= target_total:
                     done_extraction = True
@@ -424,11 +481,15 @@ def run_extraction(cfg: ExtractConfig) -> dict[str, Any]:
                     break
 
             del frame_dict
+            _checkpoint()
 
             if done_extraction:
                 break
             if windows_scanned >= cfg.max_windows_scanned:
                 termination_cause = "max_windows_scanned"
+                break
+            if _elapsed() >= cfg.wall_clock_budget_seconds:
+                termination_cause = "wall_clock_budget"
                 break
 
     if termination_cause is None:
@@ -480,7 +541,14 @@ def run_extraction(cfg: ExtractConfig) -> dict[str, Any]:
         "caps": {
             "max_sessions_scan": cfg.max_sessions_scan,
             "max_windows_scanned": cfg.max_windows_scanned,
+            "wall_clock_budget_seconds": cfg.wall_clock_budget_seconds,
         },
+        "extract_seconds_total": round(extract_seconds_total, 1),
+        "throughput_seconds_per_window": (
+            round(extract_seconds_total / max(1, int(labels.shape[0])), 3)
+            if labels.shape[0] else None
+        ),
+        "wall_clock_elapsed_seconds": round(_elapsed(), 1),
         "model_id": cfg.model_id,
         "model_dtype": "float16",
         "model_frozen": True,
@@ -561,6 +629,9 @@ def run_extraction(cfg: ExtractConfig) -> dict[str, Any]:
         "windows_scanned": windows_scanned,
         "termination_cause": termination_cause,
         "caps": meta["caps"],
+        "extract_seconds_total": meta["extract_seconds_total"],
+        "throughput_seconds_per_window": meta["throughput_seconds_per_window"],
+        "wall_clock_elapsed_seconds": meta["wall_clock_elapsed_seconds"],
         "n_distinct_participants": n_distinct_participants,
         "n_distinct_conversations": n_distinct_conversations,
         "conversation_id_source": meta["conversation_id_source"],

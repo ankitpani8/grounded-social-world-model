@@ -22,8 +22,19 @@ echo ">> From directory : $KERNEL_DIR"
 kaggle kernels push -p "$KERNEL_DIR"
 
 echo ">> Polling status (Ctrl-C only stops watching; the run continues on Kaggle)"
+# Sanity: a title that doesn't slugify to the id silently produces 403s.
+# Bail out early so the user can fix kernel-metadata.json instead of waiting.
+first="$(kaggle kernels status "$SLUG" 2>&1 || true)"
+if echo "$first" | grep -qE "403|Forbidden|Not found"; then
+  echo "   $(date +%H:%M:%S)  $first"
+  echo ">> ERROR: status query returned 403/Not found — the kernel id in"
+  echo "   kernel-metadata.json likely does not match Kaggle's title-derived slug."
+  echo "   Look at the URL printed by 'kaggle kernels push' and update 'id'."
+  exit 2
+fi
+echo "   $(date +%H:%M:%S)  $first"
 while true; do
-  STATUS="$(kaggle kernels status "$SLUG" 2>/dev/null || true)"
+  STATUS="$(kaggle kernels status "$SLUG" 2>&1 || true)"
   echo "   $(date +%H:%M:%S)  $STATUS"
   echo "$STATUS" | grep -qiE "complete|error|cancelAcknowledged|KernelWorkerError" && break
   sleep 20

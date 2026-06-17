@@ -48,7 +48,33 @@ def _log(msg: str) -> None:
     print(msg, flush=True)
 
 
+class _Tee:
+    """Mirror stdout/stderr to /kaggle/working/run.log so a hang or timeout
+    leaves a forensic trail in the kernel output."""
+    def __init__(self, *streams):
+        self.streams = streams
+    def write(self, data):
+        for s in self.streams:
+            try:
+                s.write(data)
+                s.flush()
+            except Exception:
+                pass
+        return len(data) if isinstance(data, str) else 0
+    def flush(self):
+        for s in self.streams:
+            try:
+                s.flush()
+            except Exception:
+                pass
+
+
 def main() -> int:
+    WORK.mkdir(parents=True, exist_ok=True)
+    log_fh = open(WORK / "run.log", "w", buffering=1)  # line-buffered
+    sys.stdout = _Tee(sys.__stdout__, log_fh)
+    sys.stderr = _Tee(sys.__stderr__, log_fh)
+
     hf_token = _read_token("hf")
     wandb_token = _read_token("wandb")
     if hf_token:
@@ -98,18 +124,20 @@ def main() -> int:
         model_id="facebook/vjepa2-vitl-fpc64-256",
         dataset_id="facebook/seamless-interaction",
         dataset_prefix="improvised/dev/",
-        target_per_class=100,
+        # v1 ran 2.5h with 0 shards uploaded — likely got stuck somewhere
+        # before the first shard flush. v2 cuts the initial target so even
+        # heavy class skew finishes within budget, and the wall-clock cap +
+        # progress.json checkpoints guarantee termination + forensic trail.
+        target_per_class=50,
         n_classes=8,
         window_frames=64,
         window_stride=64,
         min_valid_frac=0.5,
-        shard_size=100,
+        shard_size=50,
         max_short_side=320,
-        max_sessions_scan=400,
-        # Rare-class safety net: stop hunting once we've enumerated this many
-        # windows, regardless of class balance. Balanced accuracy tolerates
-        # skew; the GPU budget is the bigger risk.
-        max_windows_scanned=20_000,
+        max_sessions_scan=200,
+        max_windows_scanned=8_000,
+        wall_clock_budget_seconds=4500.0,  # 75 min hard ceiling
         output_dir=WORK,
         hf_token=hf_token,
         wandb_token=wandb_token,
