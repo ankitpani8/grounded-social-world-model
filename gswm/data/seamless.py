@@ -55,6 +55,39 @@ def list_shard_paths(
     return sorted(f for f in files if f.startswith(prefix) and f.endswith(".tar"))
 
 
+def probe_shard_paths(
+    prefix: str,
+    chunks: int = 1,
+    shards_per_chunk: int = 10,
+    hf_token: str | None = None,
+    repo_id: str = DATASET_ID,
+    timeout_seconds: float = 10.0,
+) -> list[str]:
+    """HEAD-check a numbered shard layout — avoids list_repo_files on huge
+    datasets that may stall the network.
+
+    Builds candidate paths ``<prefix><cccc>/<ssss>.tar`` for chunk ``cccc``
+    in ``[0, chunks)`` and shard ``ssss`` in ``[0, shards_per_chunk)``, and
+    returns only those that respond 200/302 within ``timeout_seconds``.
+    """
+    import urllib.request
+    out: list[str] = []
+    for cidx in range(chunks):
+        for sidx in range(shards_per_chunk):
+            path = f"{prefix}{cidx:04d}/{sidx:04d}.tar"
+            url = shard_url(path, repo_id=repo_id)
+            req = urllib.request.Request(url, method="HEAD")
+            if hf_token:
+                req.add_header("Authorization", f"Bearer {hf_token}")
+            try:
+                with urllib.request.urlopen(req, timeout=timeout_seconds) as resp:
+                    if resp.status == 200:
+                        out.append(path)
+            except Exception:
+                continue
+    return out
+
+
 def shard_url(path_in_repo: str, repo_id: str = DATASET_ID) -> str:
     return f"{HF_BASE}/{repo_id}/resolve/main/{path_in_repo}"
 

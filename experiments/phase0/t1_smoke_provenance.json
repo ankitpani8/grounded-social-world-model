@@ -1,6 +1,6 @@
 {
   "task": "T1_smoke",
-  "utc": "2026-06-17T10:58:40.361667",
+  "utc": "2026-06-17T12:09:47.200249",
   "env": "local",
   "dataset_id": "facebook/seamless-interaction",
   "shard": "improvised/dev/0000/0000.tar",
@@ -42,9 +42,9 @@
       256
     ],
     "pixel_values_dtype": "torch.float32",
-    "pixel_values_min": -2.0836544036865234,
-    "pixel_values_max": 2.587712526321411,
-    "pixel_values_mean": 0.2267812341451645,
+    "pixel_values_min": -2.1007792949676514,
+    "pixel_values_max": 2.622570753097534,
+    "pixel_values_mean": 0.22669917345046997,
     "shape_ok": true,
     "range_ok": true,
     "verdict": "PASS"
@@ -124,7 +124,7 @@
   "cap_trigger": {
     "verdict": "T1_PARTIAL",
     "termination_cause": "max_sessions_scan",
-    "sessions_scanned": 1,
+    "sessions_scanned": 2,
     "windows_scanned": 74,
     "class_distribution": [
       0,

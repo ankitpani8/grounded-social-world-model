@@ -81,8 +81,13 @@ def main() -> int:
         os.environ["HF_TOKEN"] = hf_token
     if wandb_token:
         os.environ["WANDB_API_KEY"] = wandb_token
+    # v3: isolate wandb as a suspected hang cause — v1+v2 both stalled before
+    # the first shard flush; wandb.init(online) can block silently on a slow
+    # Kaggle→W&B connection.  Disable until we confirm the rest is healthy.
+    os.environ["WANDB_MODE"] = "disabled"
     _log(f"[T1] hf_token_present={hf_token is not None}  "
-         f"wandb_token_present={wandb_token is not None}")
+         f"wandb_token_present={wandb_token is not None}  "
+         f"WANDB_MODE={os.environ.get('WANDB_MODE')}")
 
     # GPU visibility (logged but not gating — surfaces config issues fast).
     try:
@@ -137,7 +142,13 @@ def main() -> int:
         max_short_side=320,
         max_sessions_scan=200,
         max_windows_scanned=8_000,
-        wall_clock_budget_seconds=4500.0,  # 75 min hard ceiling
+        wall_clock_budget_seconds=2700.0,  # 45 min hard ceiling
+        watchdog_grace_seconds=120.0,
+        # v3: skip list_repo_files (huge dataset) — probe a small numbered
+        # shard layout instead. 1 chunk × 30 shards = at most 30 HEAD checks.
+        use_probe_shard_paths=True,
+        probe_chunks=1,
+        probe_shards_per_chunk=30,
         output_dir=WORK,
         hf_token=hf_token,
         wandb_token=wandb_token,

@@ -42,6 +42,7 @@ from ..data.seamless import (
     enumerate_windows,
     iter_sessions,
     list_shard_paths,
+    probe_shard_paths,
     shard_url,
 )
 from ..storage import (
@@ -83,6 +84,19 @@ class ExtractConfig:
     # extraction loop; on expiry, flush whatever we have, consolidate, and
     # mark termination_cause=wall_clock_budget. Prevents the kernel from
     # ever silently hanging within Kaggle's 12-hour limit.
+
+    # Hard-kill backstop: if a sync library call (wandb.init, from_pretrained,
+    # list_repo_files, webdataset curl) blocks past the budget, the in-loop
+    # check can never fire. A background watchdog thread calls os._exit() at
+    # this many seconds past the budget so /kaggle/working is still flushed.
+    watchdog_grace_seconds: float = 120.0
+
+    # Use probe_shard_paths instead of list_repo_files (huge dataset listing
+    # can hang on Kaggle). When True, derive shard URLs by HEAD-checking a
+    # numbered layout under ``dataset_prefix``.
+    use_probe_shard_paths: bool = False
+    probe_chunks: int = 1
+    probe_shards_per_chunk: int = 10
 
     feature_repo_id: str = FEATURE_REPO_ID
     output_dir: Path = field(default_factory=lambda: Path("/kaggle/working"))
@@ -217,6 +231,33 @@ def _load_existing_state(cfg: ExtractConfig):
 
 # ── Main pipeline ────────────────────────────────────────────────────────────
 
+def _start_watchdog(cfg: ExtractConfig, t_start: float) -> None:
+    """Background thread that calls os._exit() if total elapsed exceeds
+    ``wall_clock_budget + watchdog_grace_seconds``. Belt-and-suspenders for
+    blocking sync calls (wandb.init, from_pretrained, list_repo_files,
+    webdataset curl) where the in-loop wall-clock check can't fire."""
+    import threading
+
+    def _watchdog() -> None:
+        deadline = cfg.wall_clock_budget_seconds + cfg.watchdog_grace_seconds
+        last_heartbeat = 0.0
+        while True:
+            elapsed = time.time() - t_start
+            if elapsed >= deadline:
+                print(
+                    f"[T1] WATCHDOG: elapsed {elapsed:.0f}s >= {deadline:.0f}s — "
+                    f"os._exit(124)", flush=True,
+                )
+                os._exit(124)
+            if elapsed - last_heartbeat >= 30.0:
+                print(f"[T1] heartbeat: elapsed={elapsed:.0f}s", flush=True)
+                last_heartbeat = elapsed
+            time.sleep(5)
+
+    t = threading.Thread(target=_watchdog, name="t1_watchdog", daemon=True)
+    t.start()
+
+
 def run_extraction(cfg: ExtractConfig) -> dict[str, Any]:
     """End-to-end T1 extraction. Returns the T1 provenance record (also written
     to ``experiments/<phase>/provenance.json`` under ``tasks.T1_vjepa_extract``).
@@ -224,11 +265,19 @@ def run_extraction(cfg: ExtractConfig) -> dict[str, Any]:
     cfg.output_dir = Path(cfg.output_dir)
     cfg.output_dir.mkdir(parents=True, exist_ok=True)
 
+    # Watchdog must start BEFORE any potentially-blocking call.
+    t_extract_start = time.time()
+    if not cfg.dry_run:
+        _start_watchdog(cfg, t_extract_start)
+
     # ── Tracking ────────────────────────────────────────────────────────────
+    # WANDB_MODE=disabled in env skips wandb.init entirely; the kernel sets
+    # this when we want to isolate W&B-related hangs.
     if cfg.wandb_token:
         os.environ["WANDB_API_KEY"] = cfg.wandb_token
     run = None
-    if not cfg.dry_run:
+    if not cfg.dry_run and os.environ.get("WANDB_MODE", "").lower() not in ("disabled",):
+        print(f"[T1] [{time.time()-t_extract_start:.0f}s] wandb init …", flush=True)
         run = init_run(
             cfg.phase, cfg.task,
             config={
@@ -245,6 +294,9 @@ def run_extraction(cfg: ExtractConfig) -> dict[str, Any]:
             },
             seed=cfg.seed,
         )
+        print(f"[T1] [{time.time()-t_extract_start:.0f}s] wandb init done", flush=True)
+    elif not cfg.dry_run:
+        print("[T1] WANDB_MODE=disabled — skipping wandb.init", flush=True)
 
     # ── Resume ──────────────────────────────────────────────────────────────
     (feats_chunks, labels_chunks, gids_chunks, conv_chunks, starts_chunks,
@@ -256,14 +308,20 @@ def run_extraction(cfg: ExtractConfig) -> dict[str, Any]:
     # ── Model ───────────────────────────────────────────────────────────────
     needed_total = target_total - sum(class_counts)
     if cfg.dry_run:
-        print("[T1] DRY RUN — skipping model load (will use random features).")
+        print("[T1] DRY RUN — skipping model load (will use random features).",
+              flush=True)
         model = processor = None
     elif needed_total <= 0:
-        print("[T1] All windows already extracted; skipping model load.")
+        print("[T1] All windows already extracted; skipping model load.",
+              flush=True)
         model = processor = None
     else:
-        print(f"[T1] Loading {cfg.model_id} (fp16, device_map={cfg.device_map}) …")
+        t_m = time.time()
+        print(f"[T1] [{t_m - t_extract_start:.0f}s] Loading {cfg.model_id} "
+              f"(fp16, device_map={cfg.device_map}) …", flush=True)
         model, processor = _load_model(cfg)
+        print(f"[T1] [{time.time() - t_extract_start:.0f}s] model loaded "
+              f"(took {time.time() - t_m:.1f}s)", flush=True)
 
     # ── Pending shard buffer ────────────────────────────────────────────────
     buf_feats: list[np.ndarray] = []
@@ -311,13 +369,26 @@ def run_extraction(cfg: ExtractConfig) -> dict[str, Any]:
 
     # ── Enumerate shards ────────────────────────────────────────────────────
     t_loop_start = time.time()
-    print(f"[T1] Listing shards under {cfg.dataset_prefix} on {cfg.dataset_id} …", flush=True)
     t_list = time.time()
-    shard_paths = list_shard_paths(
-        cfg.dataset_prefix, cfg.hf_token, repo_id=cfg.dataset_id,
-    )
+    if cfg.use_probe_shard_paths:
+        print(f"[T1] Probing shards under {cfg.dataset_prefix} "
+              f"({cfg.probe_chunks} chunks × {cfg.probe_shards_per_chunk} shards, "
+              f"HEAD-checked) …", flush=True)
+        shard_paths = probe_shard_paths(
+            cfg.dataset_prefix,
+            chunks=cfg.probe_chunks,
+            shards_per_chunk=cfg.probe_shards_per_chunk,
+            hf_token=cfg.hf_token,
+            repo_id=cfg.dataset_id,
+        )
+    else:
+        print(f"[T1] Listing shards under {cfg.dataset_prefix} on {cfg.dataset_id} …",
+              flush=True)
+        shard_paths = list_shard_paths(
+            cfg.dataset_prefix, cfg.hf_token, repo_id=cfg.dataset_id,
+        )
     print(f"[T1] Found {len(shard_paths)} shards "
-          f"(list took {time.time()-t_list:.1f}s).", flush=True)
+          f"(took {time.time()-t_list:.1f}s).", flush=True)
 
     shards_consumed: list[str] = []
     sessions_consumed = 0
