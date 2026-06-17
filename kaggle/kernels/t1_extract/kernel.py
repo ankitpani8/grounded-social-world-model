@@ -166,13 +166,13 @@ if hf_token:
     os.environ["HF_TOKEN"] = hf_token
 if wandb_token:
     os.environ["WANDB_API_KEY"] = wandb_token
-# Isolation: keep wandb out of the critical path until the run itself
-# proves green.  T0 confirmed Kaggle→W&B works; we'll re-enable in a later
-# kernel revision once T1 extraction is steady.
-os.environ["WANDB_MODE"] = "disabled"
+# wandb re-enabled: the v1-v3 hang was the P100/sm_60 + cu128 mismatch,
+# not wandb.init (T0 already proved Kaggle→W&B works).  T4 pin removes
+# the GPU root cause, so we want the W&B run id back in provenance.
+os.environ["WANDB_MODE"] = "online"
 print(f"[T1] {_t()} hf_token_present={hf_token is not None}  "
       f"wandb_token_present={wandb_token is not None}  "
-      f"WANDB_MODE=disabled", flush=True)
+      f"WANDB_MODE={os.environ['WANDB_MODE']}", flush=True)
 
 
 # ── Env probe ──────────────────────────────────────────────────────────────
