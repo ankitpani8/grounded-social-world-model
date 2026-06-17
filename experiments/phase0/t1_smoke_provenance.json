@@ -1,6 +1,6 @@
 {
   "task": "T1_smoke",
-  "utc": "2026-06-16T16:05:17.276244",
+  "utc": "2026-06-17T08:34:17.415229",
   "env": "local",
   "dataset_id": "facebook/seamless-interaction",
   "shard": "improvised/dev/0000/0000.tar",
@@ -8,12 +8,157 @@
   "hf_token_present": true,
   "window_frames": 64,
   "window_stride": 64,
-  "shard_roundtrip_bytes": 17726,
+  "shard_roundtrip_bytes": 18758,
   "shard_sanity": "PASS",
+  "processor": {
+    "class": "VJEPA2VideoProcessor",
+    "do_resize": true,
+    "do_rescale": true,
+    "do_normalize": true,
+    "do_center_crop": true,
+    "size": "SizeDict(height=None, width=None, longest_edge=None, shortest_edge=292, max_height=None, max_width=None)",
+    "crop_size": "SizeDict(height=256, width=256, longest_edge=None, shortest_edge=None, max_height=None, max_width=None)",
+    "image_mean": [
+      0.485,
+      0.456,
+      0.406
+    ],
+    "image_std": [
+      0.229,
+      0.224,
+      0.225
+    ],
+    "rescale_factor": 0.00392156862745098,
+    "forward_path_includes": {
+      "do_resize": true,
+      "do_rescale": true,
+      "do_normalize": true
+    },
+    "pixel_values_shape": [
+      1,
+      64,
+      3,
+      256,
+      256
+    ],
+    "pixel_values_dtype": "torch.float32",
+    "pixel_values_min": -2.0836544036865234,
+    "pixel_values_max": 2.622570753097534,
+    "pixel_values_mean": 0.22648388147354126,
+    "shape_ok": true,
+    "range_ok": true,
+    "verdict": "PASS"
+  },
+  "model_sanity": {
+    "model_id": "facebook/vjepa2-vitl-fpc64-256",
+    "dtype": "torch.float16",
+    "device": "cpu",
+    "feature_dim": 1024,
+    "feature_dtype_input_was_fp16_pooled_to": "float32 (post-pool)",
+    "sessions": [
+      {
+        "session_id": "V00_S0809_I00000309_P0947",
+        "start": 0,
+        "end": 64,
+        "label": 4,
+        "clip_shape_THWC": [
+          64,
+          569,
+          320,
+          3
+        ]
+      },
+      {
+        "session_id": "V00_S1061_I00000168_P0731",
+        "start": 0,
+        "end": 64,
+        "label": 5,
+        "clip_shape_THWC": [
+          64,
+          569,
+          320,
+          3
+        ]
+      }
+    ],
+    "pixel_values_clip0": {
+      "pixel_values_shape": [
+        1,
+        64,
+        3,
+        256,
+        256
+      ],
+      "pixel_values_dtype": "torch.float32",
+      "pixel_values_min": -1.9124069213867188,
+      "pixel_values_max": 1.6291067600250244,
+      "pixel_values_mean": -0.4552792012691498
+    },
+    "pixel_values_clip1": {
+      "pixel_values_shape": [
+        1,
+        64,
+        3,
+        256,
+        256
+      ],
+      "pixel_values_dtype": "torch.float32",
+      "pixel_values_min": -1.998030662536621,
+      "pixel_values_max": 1.2214230298995972,
+      "pixel_values_mean": -0.5597957968711853
+    },
+    "clip0_l2": 53.615928649902344,
+    "clip1_l2": 54.20492172241211,
+    "finite_check": true,
+    "nonzero_check": true,
+    "shape_check_1024": true,
+    "cosine_similarity": 0.8988615274429321,
+    "cosine_lt_0_999": true,
+    "forward_seconds": [
+      608.7434823513031,
+      588.2320511341095
+    ],
+    "verdict": "PASS",
+    "source": "cached"
+  },
+  "cap_trigger": {
+    "verdict": "T1_PARTIAL",
+    "termination_cause": "max_sessions_scan",
+    "sessions_scanned": 1,
+    "windows_scanned": 74,
+    "class_distribution": [
+      0,
+      0,
+      0,
+      0,
+      53,
+      20,
+      0,
+      1
+    ],
+    "balanced": false,
+    "n_distinct_participants": 1,
+    "n_distinct_conversations": 1,
+    "check_termination_cause": true,
+    "check_verdict_partial": true,
+    "check_pass": true
+  },
+  "conversation_audit": {
+    "n_sessions": 2,
+    "n_matched": 2,
+    "n_distinct_conversations": 2,
+    "n_distinct_participants": 2,
+    "key_is_per_participant": true,
+    "derivation": "strip trailing _P<digits>[A-Z]? from __key__; see gswm.data.seamless.derive_conversation_id",
+    "cross_shard_collision_evidence": "out-of-band audit over 6 shards found 2 conversations carrying both participants (V01_S0346_I00000721_{P1693,P1694} and V00_S2091_I00001098_{P1282A,P1347A})"
+  },
   "verdict": "PASS",
   "sessions": [
     {
       "session_id": "V00_S0809_I00000309_P0947",
+      "conversation_id": "V00_S0809_I00000309",
+      "participant_id": "P0947",
+      "key_matched_pattern": true,
       "n_windows": 74,
       "video_frames": 4980,
       "emotion_frames": 4980,
@@ -40,6 +185,9 @@
     },
     {
       "session_id": "V00_S1061_I00000168_P0731",
+      "conversation_id": "V00_S1061_I00000168",
+      "participant_id": "P0731",
+      "key_matched_pattern": true,
       "n_windows": 106,
       "video_frames": 6840,
       "emotion_frames": 6840,

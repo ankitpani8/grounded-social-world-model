@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import io
 import os
+import re
 from collections.abc import Iterator
 from typing import Any
 
@@ -27,6 +28,17 @@ HF_BASE = "https://huggingface.co/datasets"
 
 # Per dataset card, ``movement:emotion_scores`` has shape (T, 8).
 N_EMOTION_CLASSES = 8
+
+# WebDataset ``__key__`` is per-participant in seamless-interaction.
+# Both sides of one dyadic interaction appear as separate samples sharing the
+# ``V<NN>_S<NNNN>_I<NNNNNNNN>`` prefix; the trailing ``_P<digits>[A-Z]?``
+# identifies which participant the sample belongs to.  Empirically verified
+# across the first 6 dev shards: 58/58 keys matched, 2 conversation prefixes
+# carried both participants (e.g. ``V01_S0346_I00000721_P1693`` +
+# ``…_P1694``).  T2 must group its train/test split on the conversation id,
+# not the per-participant ``__key__``, otherwise both sides of one exchange
+# leak across the split and inflate the probe.
+_KEY_RE = re.compile(r"^(V\d+_S\d+_I\d+)(?:_(P\d+[A-Z]?))?$")
 
 
 # ── Shard discovery ──────────────────────────────────────────────────────────
@@ -45,6 +57,27 @@ def list_shard_paths(
 
 def shard_url(path_in_repo: str, repo_id: str = DATASET_ID) -> str:
     return f"{HF_BASE}/{repo_id}/resolve/main/{path_in_repo}"
+
+
+# ── Conversation id derivation ───────────────────────────────────────────────
+
+def derive_conversation_id(session_key: str) -> tuple[str, str | None]:
+    """Split ``__key__`` into ``(conversation_id, participant_id)``.
+
+    Empirically the key has the form ``V<NN>_S<NNNN>_I<NNNNNNNN>_P<digits>[A]``
+    where the ``_P…`` suffix is per-participant.  Stripping it yields the
+    conversation prefix, which is what T2's grouped-split must use to avoid
+    cross-participant leakage (both sides of one dyad share the prefix).
+
+    If the key does not match the expected shape, the full key is returned as
+    the conversation id and the participant id is ``None`` — the caller logs
+    the unmatched count so we notice if the dataset's naming convention
+    changes.
+    """
+    m = _KEY_RE.match(session_key)
+    if m:
+        return m.group(1), m.group(2)
+    return session_key, None
 
 
 # ── Session streaming ────────────────────────────────────────────────────────

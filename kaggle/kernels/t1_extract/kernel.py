@@ -106,6 +106,10 @@ def main() -> int:
         shard_size=100,
         max_short_side=320,
         max_sessions_scan=400,
+        # Rare-class safety net: stop hunting once we've enumerated this many
+        # windows, regardless of class balance. Balanced accuracy tolerates
+        # skew; the GPU budget is the bigger risk.
+        max_windows_scanned=20_000,
         output_dir=WORK,
         hf_token=hf_token,
         wandb_token=wandb_token,

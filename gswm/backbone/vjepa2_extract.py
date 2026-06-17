@@ -38,6 +38,7 @@ from ..data.seamless import (
     N_EMOTION_CLASSES,
     assemble_window,
     decode_video_frames,
+    derive_conversation_id,
     enumerate_windows,
     iter_sessions,
     list_shard_paths,
@@ -73,8 +74,11 @@ class ExtractConfig:
     min_valid_frac: float = 0.5
 
     shard_size: int = 100
-    max_short_side: int = 320      # video decode cap to keep RAM bounded
-    max_sessions_scan: int = 400   # hard upper bound across all shards
+    max_short_side: int = 320         # video decode cap to keep RAM bounded
+    max_sessions_scan: int = 400      # hard cap on sessions iterated
+    max_windows_scanned: int = 20_000 # hard cap on windows enumerated (rare-
+    # class safety net: balanced accuracy tolerates imbalance, so we'd rather
+    # stop and accept skew than chase a rare class until the GPU budget burns).
 
     feature_repo_id: str = FEATURE_REPO_ID
     output_dir: Path = field(default_factory=lambda: Path("/kaggle/working"))
@@ -142,19 +146,24 @@ def _extract_one(model, processor, window_frames: np.ndarray) -> np.ndarray:
 
 def _load_existing_state(cfg: ExtractConfig):
     """Pull every existing shard on HF for ``cfg.experiment`` and rebuild
-    running state. Returns:
-        (feats_chunks, labels_chunks, gids_chunks, starts_chunks,
-         done_set, next_shard_idx, class_counts).
+    running state.  Re-derives ``conversation_ids`` from ``group_ids`` for
+    legacy shards that pre-date the conversation-id plumbing.
+
+    Returns:
+        (feats_chunks, labels_chunks, gids_chunks, conv_chunks,
+         starts_chunks, done_set, next_shard_idx, class_counts).
     """
     feats_chunks: list[np.ndarray] = []
     labels_chunks: list[np.ndarray] = []
     gids_chunks: list[np.ndarray] = []
+    conv_chunks: list[np.ndarray] = []
     starts_chunks: list[np.ndarray] = []
     done_set: set[tuple[str, int]] = set()
     class_counts = [0] * cfg.n_classes
 
     if not cfg.hf_token:
-        return feats_chunks, labels_chunks, gids_chunks, starts_chunks, done_set, 0, class_counts
+        return (feats_chunks, labels_chunks, gids_chunks, conv_chunks,
+                starts_chunks, done_set, 0, class_counts)
 
     try:
         indices = list_feature_shards(
@@ -162,7 +171,8 @@ def _load_existing_state(cfg: ExtractConfig):
         )
     except Exception as e:
         print(f"[T1] Resume: list_feature_shards failed ({e}); starting fresh.")
-        return feats_chunks, labels_chunks, gids_chunks, starts_chunks, done_set, 0, class_counts
+        return (feats_chunks, labels_chunks, gids_chunks, conv_chunks,
+                starts_chunks, done_set, 0, class_counts)
 
     local_cache = Path(cfg.output_dir) / "_resume_shards"
     local_cache.mkdir(parents=True, exist_ok=True)
@@ -179,6 +189,15 @@ def _load_existing_state(cfg: ExtractConfig):
         feats_chunks.append(d["features"])
         labels_chunks.append(d["labels"])
         gids_chunks.append(d["group_ids"])
+        if "conversation_ids" in d:
+            conv_chunks.append(d["conversation_ids"])
+        else:
+            # Legacy shard — derive on read so downstream T2 still sees them.
+            conv_chunks.append(np.array(
+                [derive_conversation_id(str(g))[0] for g in d["group_ids"]],
+                dtype=str,
+            ))
+            print(f"[T1] Resume: shard {idx:04d} legacy (no conversation_ids); re-derived.")
         starts_chunks.append(d["window_starts"])
         for g, s in zip(d["group_ids"], d["window_starts"]):
             done_set.add((str(g), int(s)))
@@ -187,7 +206,7 @@ def _load_existing_state(cfg: ExtractConfig):
 
     next_shard_idx = (indices[-1] + 1) if indices else 0
     return (
-        feats_chunks, labels_chunks, gids_chunks, starts_chunks,
+        feats_chunks, labels_chunks, gids_chunks, conv_chunks, starts_chunks,
         done_set, next_shard_idx, class_counts,
     )
 
@@ -224,7 +243,7 @@ def run_extraction(cfg: ExtractConfig) -> dict[str, Any]:
         )
 
     # ── Resume ──────────────────────────────────────────────────────────────
-    (feats_chunks, labels_chunks, gids_chunks, starts_chunks,
+    (feats_chunks, labels_chunks, gids_chunks, conv_chunks, starts_chunks,
      done_set, next_shard, class_counts) = _load_existing_state(cfg)
     target_total = cfg.target_per_class * cfg.n_classes
     print(f"[T1] Resume: {sum(class_counts)}/{target_total} windows done; "
@@ -246,21 +265,25 @@ def run_extraction(cfg: ExtractConfig) -> dict[str, Any]:
     buf_feats: list[np.ndarray] = []
     buf_labels: list[int] = []
     buf_gids: list[str] = []
+    buf_convs: list[str] = []
     buf_starts: list[int] = []
 
     def _flush_shard() -> None:
         nonlocal next_shard
         if not buf_feats:
             return
-        max_len = max(len(s) for s in buf_gids)
+        max_gid_len = max(len(s) for s in buf_gids)
+        max_conv_len = max(len(s) for s in buf_convs)
         arrays = {
             "features": np.stack(buf_feats).astype(np.float32),
             "labels": np.array(buf_labels, dtype=np.int64),
-            "group_ids": np.array(buf_gids, dtype=f"<U{max(1, max_len)}"),
+            "group_ids": np.array(buf_gids, dtype=f"<U{max(1, max_gid_len)}"),
+            "conversation_ids": np.array(
+                buf_convs, dtype=f"<U{max(1, max_conv_len)}",
+            ),
             "window_starts": np.array(buf_starts, dtype=np.int64),
         }
         if cfg.dry_run or not cfg.hf_token:
-            # Local-only write
             local = cfg.output_dir / "features" / cfg.experiment / f"part_{next_shard:04d}.npz"
             local.parent.mkdir(parents=True, exist_ok=True)
             np.savez(local, **arrays)
@@ -274,11 +297,12 @@ def run_extraction(cfg: ExtractConfig) -> dict[str, Any]:
         feats_chunks.append(arrays["features"])
         labels_chunks.append(arrays["labels"])
         gids_chunks.append(arrays["group_ids"])
+        conv_chunks.append(arrays["conversation_ids"])
         starts_chunks.append(arrays["window_starts"])
         if run is not None:
             run.log({"shard_idx": next_shard, "windows_total": sum(class_counts)})
         buf_feats.clear(); buf_labels.clear()
-        buf_gids.clear(); buf_starts.clear()
+        buf_gids.clear(); buf_convs.clear(); buf_starts.clear()
         next_shard += 1
 
     # ── Enumerate shards ────────────────────────────────────────────────────
@@ -290,11 +314,21 @@ def run_extraction(cfg: ExtractConfig) -> dict[str, Any]:
 
     shards_consumed: list[str] = []
     sessions_consumed = 0
+    windows_scanned = 0  # all enumerated windows, before filtering
+    termination_cause: str | None = None
     done_extraction = sum(class_counts) >= target_total
+    if done_extraction:
+        termination_cause = "balanced_target_reached_on_resume"
     rng = np.random.default_rng(cfg.seed)  # for dry-run feature stand-in
 
     for shard_path in shard_paths:
-        if done_extraction or sessions_consumed >= cfg.max_sessions_scan:
+        if done_extraction:
+            break
+        if sessions_consumed >= cfg.max_sessions_scan:
+            termination_cause = "max_sessions_scan"
+            break
+        if windows_scanned >= cfg.max_windows_scanned:
+            termination_cause = "max_windows_scanned"
             break
         shards_consumed.append(shard_path)
         url = shard_url(shard_path, repo_id=cfg.dataset_id)
@@ -302,6 +336,10 @@ def run_extraction(cfg: ExtractConfig) -> dict[str, Any]:
 
         for session_id, mp4_bytes, npz in iter_sessions(url, cfg.hf_token):
             sessions_consumed += 1
+            if sessions_consumed > cfg.max_sessions_scan:
+                termination_cause = "max_sessions_scan"
+                break
+            conv_id, _participant = derive_conversation_id(str(session_id))
             emo = npz.get("movement:emotion_scores")
             is_valid = npz.get("movement:is_valid")
             if emo is None:
@@ -317,6 +355,7 @@ def run_extraction(cfg: ExtractConfig) -> dict[str, Any]:
             except Exception as e:
                 print(f"[T1] window enumeration failed for {session_id}: {e}")
                 continue
+            windows_scanned += len(windows)
 
             keep: list[tuple[int, int, int]] = []
             for s, e_, c in windows:
@@ -327,6 +366,9 @@ def run_extraction(cfg: ExtractConfig) -> dict[str, Any]:
                 keep.append((s, e_, c))
 
             if not keep:
+                if windows_scanned >= cfg.max_windows_scanned:
+                    termination_cause = "max_windows_scanned"
+                    break
                 continue
 
             all_indices = sorted({i for (s, e_, _) in keep for i in range(s, e_)})
@@ -361,6 +403,7 @@ def run_extraction(cfg: ExtractConfig) -> dict[str, Any]:
                 buf_feats.append(feat)
                 buf_labels.append(int(c))
                 buf_gids.append(str(session_id))
+                buf_convs.append(str(conv_id))
                 buf_starts.append(int(s))
                 class_counts[c] += 1
                 done_set.add((str(session_id), int(s)))
@@ -377,12 +420,20 @@ def run_extraction(cfg: ExtractConfig) -> dict[str, Any]:
 
                 if sum(class_counts) >= target_total:
                     done_extraction = True
+                    termination_cause = "balanced_target_reached"
                     break
 
             del frame_dict
 
-            if done_extraction or sessions_consumed >= cfg.max_sessions_scan:
+            if done_extraction:
                 break
+            if windows_scanned >= cfg.max_windows_scanned:
+                termination_cause = "max_windows_scanned"
+                break
+
+    if termination_cause is None:
+        # exhausted the shard list before any cap fired
+        termination_cause = "shard_list_exhausted"
 
     _flush_shard()
 
@@ -394,11 +445,15 @@ def run_extraction(cfg: ExtractConfig) -> dict[str, Any]:
         gids_str = np.concatenate(
             [np.asarray(g, dtype=str) for g in gids_chunks], axis=0,
         )
+        conv_str = np.concatenate(
+            [np.asarray(c, dtype=str) for c in conv_chunks], axis=0,
+        )
         starts_arr = np.concatenate(starts_chunks, axis=0).astype(np.int64)
     else:
         features = np.zeros((0, 0), dtype=np.float32)
         labels = np.zeros((0,), dtype=np.int64)
         gids_str = np.array([], dtype=str)
+        conv_str = np.array([], dtype=str)
         starts_arr = np.zeros((0,), dtype=np.int64)
 
     consolidated_dir = cfg.output_dir / "features" / cfg.experiment / "consolidated"
@@ -406,9 +461,12 @@ def run_extraction(cfg: ExtractConfig) -> dict[str, Any]:
     np.save(consolidated_dir / "features.npy", features)
     np.save(consolidated_dir / "labels.npy", labels)
     np.save(consolidated_dir / "group_ids.npy", gids_str)
+    np.save(consolidated_dir / "conversation_ids.npy", conv_str)
     np.save(consolidated_dir / "window_starts.npy", starts_arr)
 
     final_counts = [int((labels == c).sum()) for c in range(cfg.n_classes)]
+    n_distinct_conversations = int(len(set(conv_str.tolist()))) if conv_str.size else 0
+    n_distinct_participants = int(len(set(gids_str.tolist()))) if gids_str.size else 0
     meta = {
         "experiment": cfg.experiment,
         "phase": cfg.phase,
@@ -417,6 +475,12 @@ def run_extraction(cfg: ExtractConfig) -> dict[str, Any]:
         "dataset_prefix": cfg.dataset_prefix,
         "shards_consumed": shards_consumed,
         "sessions_scanned": sessions_consumed,
+        "windows_scanned": windows_scanned,
+        "termination_cause": termination_cause,
+        "caps": {
+            "max_sessions_scan": cfg.max_sessions_scan,
+            "max_windows_scanned": cfg.max_windows_scanned,
+        },
         "model_id": cfg.model_id,
         "model_dtype": "float16",
         "model_frozen": True,
@@ -440,6 +504,14 @@ def run_extraction(cfg: ExtractConfig) -> dict[str, Any]:
         "n_windows": int(labels.shape[0]),
         "class_distribution": final_counts,
         "target_per_class": cfg.target_per_class,
+        "group_id_source": "WebDataset __key__ (per-participant)",
+        "conversation_id_source": (
+            "derive_conversation_id(__key__) — strips trailing _P<digits>[A-Z]?; "
+            "use this for T2's grouped train/test split to avoid cross-"
+            "participant leakage of dyadic conversations"
+        ),
+        "n_distinct_participants": n_distinct_participants,
+        "n_distinct_conversations": n_distinct_conversations,
         "shard_size": cfg.shard_size,
         "feature_repo": cfg.feature_repo_id,
         "utc": datetime.datetime.utcnow().isoformat(),
@@ -452,7 +524,7 @@ def run_extraction(cfg: ExtractConfig) -> dict[str, Any]:
     if not cfg.dry_run and cfg.hf_token:
         for name in (
             "features.npy", "labels.npy", "group_ids.npy",
-            "window_starts.npy", "meta.json",
+            "conversation_ids.npy", "window_starts.npy", "meta.json",
         ):
             try:
                 upload_artifact(
@@ -482,15 +554,22 @@ def run_extraction(cfg: ExtractConfig) -> dict[str, Any]:
         "n_classes": cfg.n_classes,
         "class_distribution": final_counts,
         "target_per_class": cfg.target_per_class,
+        "balanced": balanced,
         "shards_uploaded_through": next_shard,
         "dataset_shards_consumed": shards_consumed,
         "sessions_scanned": sessions_consumed,
+        "windows_scanned": windows_scanned,
+        "termination_cause": termination_cause,
+        "caps": meta["caps"],
+        "n_distinct_participants": n_distinct_participants,
+        "n_distinct_conversations": n_distinct_conversations,
+        "conversation_id_source": meta["conversation_id_source"],
         "feature_repo": cfg.feature_repo_id,
         "consolidated_artifacts": [
             f"features/{cfg.experiment}/consolidated/{n}"
             for n in (
                 "features.npy", "labels.npy", "group_ids.npy",
-                "window_starts.npy", "meta.json",
+                "conversation_ids.npy", "window_starts.npy", "meta.json",
             )
         ],
         "utc": meta["utc"],

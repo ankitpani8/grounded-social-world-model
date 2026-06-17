@@ -15,7 +15,8 @@ Do not start coding until you know which task (T0/T1/T2/…) is next.
 
 ## Current focus
 **Phase 0 — the kill-test.** T0 + pipeline wiring DONE & green. T1 (frozen V-JEPA 2 feature
-extraction) is **wired + locally smoke-green**; awaiting Kaggle GPU run via
+extraction) is **wired + pre-flight-green** (processor in forward path, model fwd OK,
+streaming cap fires, conversation_id derivation locked in); awaiting Kaggle GPU run via
 `./kaggle/push.sh kaggle/kernels/t1_extract`. Then T2 (probe + verdict).
 *(Update this line at each task/phase boundary.)*
 
