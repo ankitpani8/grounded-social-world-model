@@ -64,6 +64,10 @@ class ExtractConfig:
     experiment: str = "phase0-t1-vjepa-ext"
 
     model_id: str = "facebook/vjepa2-vitl-fpc64-256"
+    # When set, load from this local directory with local_files_only=True
+    # (used to consume a Kaggle model_sources mount and avoid runtime HF d/l).
+    # Overrides model_id for both AutoVideoProcessor and AutoModel loading.
+    model_dir: str | None = None
 
     dataset_id: str = DATASET_ID
     dataset_prefix: str = "improvised/dev/"
@@ -115,15 +119,25 @@ class ExtractConfig:
 # ── Model ────────────────────────────────────────────────────────────────────
 
 def _load_model(cfg: ExtractConfig):
-    """Load V-JEPA 2 frozen in fp16. Returns (model, processor)."""
+    """Load V-JEPA 2 frozen in fp16. Returns (model, processor).
+
+    When ``cfg.model_dir`` is set, loads from that local directory with
+    ``local_files_only=True`` — required to consume a Kaggle ``model_sources``
+    mount and prevent a silent fallback to a runtime HF download.
+    """
     import torch
     from transformers import AutoModel, AutoVideoProcessor
 
-    processor = AutoVideoProcessor.from_pretrained(cfg.model_id)
+    src = cfg.model_dir or cfg.model_id
+    local_only = cfg.model_dir is not None
+    processor = AutoVideoProcessor.from_pretrained(
+        src, local_files_only=local_only,
+    )
     model = AutoModel.from_pretrained(
-        cfg.model_id,
+        src,
         torch_dtype=torch.float16,
         device_map=cfg.device_map,
+        local_files_only=local_only,
     )
     model.eval()
     return model, processor
@@ -235,7 +249,12 @@ def _start_watchdog(cfg: ExtractConfig, t_start: float) -> None:
     """Background thread that calls os._exit() if total elapsed exceeds
     ``wall_clock_budget + watchdog_grace_seconds``. Belt-and-suspenders for
     blocking sync calls (wandb.init, from_pretrained, list_repo_files,
-    webdataset curl) where the in-loop wall-clock check can't fire."""
+    webdataset curl) where the in-loop wall-clock check can't fire.
+
+    Hardened: flushes stdout and fsyncs before os._exit so the kill message
+    lands in /kaggle/working/run.log instead of being swallowed by buffered
+    I/O.  Sleeps 0.5 s after the print to let the write reach disk.
+    """
     import threading
 
     def _watchdog() -> None:
@@ -244,10 +263,22 @@ def _start_watchdog(cfg: ExtractConfig, t_start: float) -> None:
         while True:
             elapsed = time.time() - t_start
             if elapsed >= deadline:
+                try:
+                    sys.stdout.flush()
+                    sys.stderr.flush()
+                except Exception:
+                    pass
                 print(
-                    f"[T1] WATCHDOG: elapsed {elapsed:.0f}s >= {deadline:.0f}s — "
-                    f"os._exit(124)", flush=True,
+                    f"[T1] WATCHDOG: elapsed {elapsed:.0f}s "
+                    f">= {deadline:.0f}s — os._exit(124)",
+                    flush=True,
                 )
+                try:
+                    sys.stdout.flush()
+                    sys.stderr.flush()
+                except Exception:
+                    pass
+                time.sleep(0.5)  # drain to disk before hard-exit
                 os._exit(124)
             if elapsed - last_heartbeat >= 30.0:
                 print(f"[T1] heartbeat: elapsed={elapsed:.0f}s", flush=True)
@@ -256,6 +287,8 @@ def _start_watchdog(cfg: ExtractConfig, t_start: float) -> None:
 
     t = threading.Thread(target=_watchdog, name="t1_watchdog", daemon=True)
     t.start()
+    print(f"[T1] watchdog armed  budget={cfg.wall_clock_budget_seconds:.0f}s  "
+          f"grace={cfg.watchdog_grace_seconds:.0f}s", flush=True)
 
 
 def run_extraction(cfg: ExtractConfig) -> dict[str, Any]:
