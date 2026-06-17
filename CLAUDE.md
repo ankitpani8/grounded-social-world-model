@@ -14,10 +14,12 @@ Read both if they are not already in context.
 Do not start coding until you know which task (T0/T1/T2/…) is next.
 
 ## Current focus
-**Phase 0 — the kill-test.** T0 + pipeline wiring DONE & green. T1 (frozen V-JEPA 2 feature
-extraction) is **wired + pre-flight-green** (processor in forward path, model fwd OK,
-streaming cap fires, conversation_id derivation locked in); awaiting Kaggle GPU run via
-`./kaggle/push.sh kaggle/kernels/t1_extract`. Then T2 (probe + verdict).
+**Phase 0 — the kill-test.** T0 + T1 DONE & green. T1 extracted 400 perfectly-balanced
+windows (50/class × 8 classes) of frozen V-JEPA 2 ViT-L features (D=1024) over the
+seamless-interaction dev split — `feature_repo: ankitpani/gswm-seamless-vjepa-feats`,
+W&B run `2olefyqt`. **Next task: T2** — the probe + honest baselines + verdict (Phase 0
+kill-criterion lives there). Per CONVENTIONS.md §3, T2 must group-split on
+`conversation_ids.npy` (not `group_ids.npy`).
 *(Update this line at each task/phase boundary.)*
 
 ## Rules of engagement (IMPORTANT)

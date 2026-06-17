@@ -65,8 +65,9 @@
     "T1_vjepa_extract": {
       "task": "T1_vjepa_extract",
       "phase": "phase0",
-      "status": "CODE_WIRED + PRE-FLIGHT_GREEN \u2014 pending Kaggle GPU run",
-      "verdict": "T1_READY_FOR_KAGGLE_RUN",
+      "status": "DONE",
+      "verdict": "T1_COMPLETE",
+      "balanced": true,
       "experiment": "phase0-t1-vjepa-ext",
       "model_id": "facebook/vjepa2-vitl-fpc64-256",
       "model_dtype": "float16",
@@ -78,128 +79,91 @@
         "stride_between_window_starts": 64,
         "frame_subsampling": "none \u2014 contiguous source frames at native fps",
         "min_valid_frac": 0.5,
-        "video_decode_max_short_side": 320,
-        "rationale": "fpc64 matches the model input shape exactly; non-overlapping windows decorrelate the training signal; labels and features come from the SAME frame span (temporal alignment)."
+        "video_decode_max_short_side": 320
       },
       "pooling": "mean over the (patch \u00d7 temporal) token axis of encoder.last_hidden_state \u2192 (D,)",
-      "expected_feature_dim": 1024,
-      "label_scheme": "argmax(mean(movement:emotion_scores[start:start+W])) \u2014 labelled over the same frames fed to V-JEPA",
+      "feature_dim": 1024,
       "n_classes": 8,
-      "target_per_class": 100,
-      "target_total_windows": 800,
-      "shard_size": 100,
-      "caps": {
-        "max_sessions_scan": 400,
-        "max_windows_scanned": 20000,
-        "rationale": "rare-class safety net: balanced accuracy tolerates imbalance, so we stop and accept skew rather than burn GPU quota chasing rare classes; verdict and per-class counts both recorded."
+      "target_per_class": 50,
+      "n_windows": 400,
+      "class_distribution": [
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50
+      ],
+      "class_distribution_by_class_idx": {
+        "0": 50,
+        "1": 50,
+        "2": 50,
+        "3": 50,
+        "4": 50,
+        "5": 50,
+        "6": 50,
+        "7": 50
       },
-      "group_id_source": "WebDataset __key__ (per-participant)",
-      "conversation_id_source": "derive_conversation_id(__key__) \u2014 strips trailing _P<digits>[A-Z]? from session key",
-      "leakage_safe_grouping": "T2 must group its train/test split on conversation_ids, not group_ids (group_ids are per-participant; conversation_ids are per-dyad).",
+      "sessions_scanned": 50,
+      "windows_scanned": 3012,
+      "windows_kept": 400,
+      "n_distinct_participants": 20,
+      "n_distinct_conversations": 20,
+      "termination_cause": "balanced_target_reached",
+      "caps": {
+        "max_sessions_scan": 200,
+        "max_windows_scanned": 8000,
+        "wall_clock_budget_seconds": 2700.0
+      },
+      "wall_clock_elapsed_seconds": 1435.3,
+      "wall_clock_elapsed_minutes": 23.9,
+      "extract_seconds_total": 712.5,
+      "throughput_seconds_per_window": 1.781,
+      "dataset_shards_consumed": [
+        "improvised/dev/0000/0000.tar",
+        "improvised/dev/0000/0001.tar",
+        "improvised/dev/0000/0002.tar",
+        "improvised/dev/0000/0003.tar",
+        "improvised/dev/0000/0004.tar",
+        "improvised/dev/0000/0005.tar",
+        "improvised/dev/0000/0006.tar",
+        "improvised/dev/0000/0007.tar",
+        "improvised/dev/0000/0008.tar",
+        "improvised/dev/0000/0009.tar",
+        "improvised/dev/0000/0010.tar"
+      ],
+      "shards_uploaded_through": 8,
       "feature_repo": "ankitpani/gswm-seamless-vjepa-feats",
-      "shard_layout": "features/<experiment>/part_NNNN.npz with {features, labels, group_ids, conversation_ids, window_starts}",
-      "consolidated_layout": "features/<experiment>/consolidated/{features.npy, labels.npy, group_ids.npy, conversation_ids.npy, window_starts.npy, meta.json}",
-      "preflight": {
-        "fix_1_processor_confirmation": {
-          "verdict": "PASS",
-          "processor_class": "VJEPA2VideoProcessor",
-          "do_resize": true,
-          "do_rescale": true,
-          "do_normalize": true,
-          "do_center_crop": true,
-          "size_shortest_edge": 292,
-          "crop_size": "256x256",
-          "image_mean": [
-            0.485,
-            0.456,
-            0.406
-          ],
-          "image_std": [
-            0.229,
-            0.224,
-            0.225
-          ],
-          "rescale_factor": 0.00392156862745098,
-          "note": "on a real (64, 569, 320, 3) uint8 clip the processor produces pixel_values_videos shape (1, 64, 3, 256, 256) float32 in normalised range \u2014 raw uint8 is NOT going into the encoder."
-        },
-        "fix_1_model_sanity": {
-          "verdict": "PASS",
-          "log": "experiments/phase0/t1_model_sanity.json",
-          "model_id": "facebook/vjepa2-vitl-fpc64-256",
-          "dtype": "torch.float16",
-          "device": "cpu",
-          "feature_dim": 1024,
-          "finite_check": true,
-          "nonzero_check": true,
-          "shape_check_1024": true,
-          "cosine_similarity_between_2_clips": 0.8989,
-          "cosine_lt_0_999": true,
-          "clip0_l2": 53.62,
-          "clip1_l2": 54.2,
-          "cpu_forward_seconds": [
-            608.7,
-            588.2
-          ],
-          "note": "two real session clips \u2192 processor \u2192 frozen V-JEPA 2 ViT-L \u2192 pooled (1024,) features both finite + non-zero + distinct (cos\u22480.90, well under 0.999)."
-        },
-        "fix_2_streaming_budget_cap": {
-          "verdict": "PASS",
-          "test_config": "max_sessions_scan=1, target_per_class=1000 (unreachable)",
-          "observed_termination_cause": "max_sessions_scan",
-          "observed_verdict": "T1_PARTIAL",
-          "sessions_scanned": 1,
-          "windows_scanned": 74,
-          "class_distribution_partial": [
-            0,
-            0,
-            0,
-            0,
-            53,
-            20,
-            0,
-            1
-          ],
-          "note": "cap fires correctly, partial verdict + actual per-class counts captured in provenance; balanced accuracy tolerates this skew."
-        },
-        "fix_3_conversation_id_audit": {
-          "verdict": "PASS",
-          "key_is_per_participant": true,
-          "key_pattern": "^(V\\d+_S\\d+_I\\d+)(?:_P\\d+[A-Z]?)?$",
-          "derivation": "strip trailing _P<digits>[A-Z]?",
-          "in_smoke_2_sessions_matched": "2/2 keys matched; 2 distinct conversations; 2 distinct participants",
-          "out_of_band_audit_6_shards": {
-            "total_keys": 58,
-            "matched": 58,
-            "distinct_conversations": 56,
-            "conversations_with_both_participants": 2,
-            "examples": [
-              {
-                "conversation_id": "V01_S0346_I00000721",
-                "participants": [
-                  "P1693",
-                  "P1694"
-                ]
-              },
-              {
-                "conversation_id": "V00_S2091_I00001098",
-                "participants": [
-                  "P1282A",
-                  "P1347A"
-                ]
-              }
-            ],
-            "conclusion": "both sides of one dyad ARE present as separate samples; T2 MUST group-split on conversation_id to avoid leaking the partner across train/test."
-          },
-          "cache_field": "conversation_ids.npy (alongside group_ids.npy) in the consolidated cache; same field appears in every shard"
-        }
+      "consolidated_artifacts": [
+        "features/phase0-t1-vjepa-ext/consolidated/features.npy",
+        "features/phase0-t1-vjepa-ext/consolidated/labels.npy",
+        "features/phase0-t1-vjepa-ext/consolidated/group_ids.npy",
+        "features/phase0-t1-vjepa-ext/consolidated/conversation_ids.npy",
+        "features/phase0-t1-vjepa-ext/consolidated/window_starts.npy",
+        "features/phase0-t1-vjepa-ext/consolidated/meta.json"
+      ],
+      "consolidated_artifacts_verified_on_hf": true,
+      "shards_on_hf_count": 8,
+      "conversation_id_source": "derive_conversation_id(__key__) \u2014 strips trailing _P<digits>[A-Z]?; use this for T2's grouped train/test split to avoid cross-participant leakage of dyadic conversations",
+      "gpu": "Tesla T4 (sm_75) \u2014 pinned via machine_shape",
+      "preflight_diagnostic": "kaggle/kernels/t1_gpu_diag \u2014 v5 PASS, model_load 4.1s, fwd_warm 1.394s, feature_L2 82.24",
+      "wandb": {
+        "run_id": "2olefyqt",
+        "run_url": "https://wandb.ai/ankitpani-esade/gswm/runs/2olefyqt",
+        "run_name": "phase0-T1-c8e975e-0",
+        "project": "ankitpani-esade/gswm"
       },
       "kernel": {
-        "path": "kaggle/kernels/t1_extract",
-        "slug": "ankitpani/gswm-phase0-t1-vjepa-extract",
-        "push_command": "./kaggle/push.sh kaggle/kernels/t1_extract",
-        "prereq": "phase-0 branch must be pushed to origin so the kernel can clone the matching commit"
+        "slug": "ankitpani/gswm-phase0-t1-v-jepa-extract",
+        "kernel_version": 5,
+        "commit_sha": "c8e975e",
+        "cli_used": "kaggle-cli v2.2.0 (machine_shape support)"
       },
-      "utc": "2026-06-17T08:38:45.153045"
+      "kernel_output_local": "kaggle/experiments/20260618_040818_t1-v-jepa-extract/",
+      "utc_kernel": "2026-06-17T22:37:15.411160",
+      "utc_merged": "2026-06-17T22:42:20.633706"
     }
   }
 }
