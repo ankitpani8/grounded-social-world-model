@@ -52,6 +52,7 @@ import argparse
 import io
 import json
 import os
+import signal
 import sys
 from pathlib import Path
 
@@ -194,18 +195,30 @@ def load_reprobe_consolidated(hf_token: str) -> dict:
 
 # ── Stream npz annotations for the reprobe windows ────────────────────────────
 
+class _ShardTimeout(BaseException):
+    pass
+
+
+def _alarm_handler(signum, frame):
+    raise _ShardTimeout()
+
+
 def stream_window_annotations(
     group_ids: np.ndarray,
     window_starts: np.ndarray,
     hf_token: str,
     max_sessions: int = 500,
+    shard_timeout_s: int = 90,
+    stall_limit: int = 15,
 ) -> dict[tuple[str, int], dict[str, np.ndarray]]:
     """For each (group_id, window_start) in the reprobe set, stream the
     corresponding npz and extract the annotation slice [start:start+64].
 
     Returns {(group_id, window_start): {annotation_key: window_slice}}.
+    Each shard gets at most ``shard_timeout_s`` seconds via SIGALRM.
+    If ``remaining`` hasn't decreased in ``stall_limit`` consecutive shards,
+    exits early (the missing sessions are in unreachable/hanging shards).
     """
-    import webdataset as wds
     from gswm.data.seamless import iter_sessions, list_shard_paths, shard_url
 
     wanted: dict[str, list[int]] = {}
@@ -228,32 +241,72 @@ def stream_window_annotations(
         "movement:emotion_scores",
     ]
 
-    for shard_path in shard_paths:
-        if not wanted:
-            break
-        if sessions_done >= max_sessions:
-            break
-        url = shard_url(shard_path)
-        for session_id, _mp4, npz in iter_sessions(url, hf_token):
-            if str(session_id) not in wanted:
-                continue
-            starts = wanted.pop(str(session_id))
-            sessions_done += 1
-            for ws in starts:
-                ann = {}
-                for k in ANNO_KEYS:
-                    arr = npz.get(k)
-                    if arr is not None:
-                        ann[k] = arr[ws: ws + WINDOW_FRAMES]
-                result[(str(session_id), ws)] = ann
+    # Per-session idle timeout via SIGALRM: alarm fires if no new sample
+    # arrives within shard_timeout_s seconds.  Reset on every yielded sample
+    # so a productive shard keeps streaming indefinitely; a truly hung shard
+    # is cut off after one idle period.
+    old_handler = signal.signal(signal.SIGALRM, _alarm_handler)
+    stall_count = 0
+    prev_remaining = len(wanted)
+
+    try:
+        for shard_idx, shard_path in enumerate(shard_paths):
             if not wanted:
                 break
-        if not wanted:
-            break
+            if sessions_done >= max_sessions:
+                break
+            url = shard_url(shard_path)
+            signal.alarm(shard_timeout_s)   # arm before first sample
+            try:
+                for session_id, _mp4, npz in iter_sessions(url, hf_token):
+                    signal.alarm(shard_timeout_s)   # reset on each sample
+                    if str(session_id) not in wanted:
+                        continue
+                    starts = wanted.pop(str(session_id))
+                    sessions_done += 1
+                    for ws in starts:
+                        ann = {}
+                        for k in ANNO_KEYS:
+                            arr = npz.get(k)
+                            if arr is not None:
+                                ann[k] = arr[ws: ws + WINDOW_FRAMES]
+                        result[(str(session_id), ws)] = ann
+                    if not wanted:
+                        break
+            except _ShardTimeout:
+                print(f"[t2b] Shard {shard_path} ({shard_idx}) idle>{shard_timeout_s}s "
+                      f"— skipping", flush=True)
+            except BaseException as exc:
+                if isinstance(exc, (KeyboardInterrupt, SystemExit)):
+                    raise
+                print(f"[t2b] Shard {shard_path} ({shard_idx}) error: {exc} — skipping",
+                      flush=True)
+            finally:
+                signal.alarm(0)
+
+            curr_remaining = len(wanted)
+            if curr_remaining < prev_remaining:
+                prev_remaining = curr_remaining
+                stall_count = 0
+            else:
+                stall_count += 1
+
+            if stall_count >= stall_limit:
+                print(f"[t2b] stall-break at shard {shard_idx}: remaining={curr_remaining} "
+                      f"unchanged for {stall_limit} consecutive shards — stopping early",
+                      flush=True)
+                break
+
+            if shard_idx % 10 == 0:
+                print(f"[t2b] shard {shard_idx}/{len(shard_paths)}  "
+                      f"sessions_found={sessions_done}  remaining={curr_remaining}",
+                      flush=True)
+    finally:
+        signal.signal(signal.SIGALRM, old_handler)
 
     if wanted:
-        print(f"[t2b] WARNING: {len(wanted)} sessions not found in streamed shards",
-              flush=True)
+        print(f"[t2b] WARNING: {len(wanted)} sessions not found "
+              f"(will receive label=-1, filtered before commit)", flush=True)
     return result
 
 
@@ -439,6 +492,7 @@ def derive_E(annots: dict, group_ids: np.ndarray, window_starts: np.ndarray,
 
 def main():
     import datetime
+    from collections import Counter
 
     parser = argparse.ArgumentParser()
     parser.add_argument("--hf_token_file", default="~/.gswm-secrets/hf.txt")
@@ -453,12 +507,14 @@ def main():
 
     print("[t2b] Loading reprobe consolidated artifacts from HF …")
     consolidated = load_reprobe_consolidated(hf_token)
-    group_ids     = consolidated["group_ids"]
-    conv_ids      = consolidated["conversation_ids"]
-    window_starts = consolidated["window_starts"]
+    features_full  = consolidated["features"]          # (N, D) — full set
+    group_ids      = consolidated["group_ids"]
+    conv_ids       = consolidated["conversation_ids"]
+    window_starts  = consolidated["window_starts"]
     N = len(group_ids)
-    print(f"[t2b] {N} reprobe windows  "
-          f"({len(set(conv_ids.tolist()))} distinct conversations)")
+    n_convs_full = len(set(conv_ids.tolist()))
+    print(f"[t2b] {N} reprobe windows  ({n_convs_full} distinct conversations)  "
+          f"feature_dim={features_full.shape[1]}")
 
     print("[t2b] Streaming npz annotations for reprobe windows …")
     annots = stream_window_annotations(
@@ -473,20 +529,109 @@ def main():
     S_labels, S_meta = derive_S(annots, group_ids, window_starts, shape_info)
     E_labels, E_meta = derive_E(annots, group_ids, window_starts, shape_info)
 
+    # ── Filter: drop windows where P or S is -1 ───────────────────────────────
+    valid_mask = (P_labels != -1) & (S_labels != -1)
+    n_after  = int(valid_mask.sum())
+    n_dropped = N - n_after
+
+    P_before_counts = {str(c): int((P_labels == c).sum()) for c in [0, 1]}
+    S_before_counts = {str(c): int((S_labels == c).sum()) for c in [0, 1]}
+
+    features_f     = features_full[valid_mask]
+    P_labels_f     = P_labels[valid_mask]
+    S_labels_f     = S_labels[valid_mask]
+    E_labels_f     = E_labels[valid_mask]
+    group_ids_f    = group_ids[valid_mask]
+    conv_ids_f     = conv_ids[valid_mask]
+    window_starts_f = window_starts[valid_mask]
+    valid_indices  = np.where(valid_mask)[0]
+
+    # ── Hard assertions: all aligned, no remaining -1 ─────────────────────────
+    expected_len = n_after
+    for name, arr in [
+        ("features",      features_f),
+        ("P_labels",      P_labels_f),
+        ("S_labels",      S_labels_f),
+        ("E_labels",      E_labels_f),
+        ("group_ids",     group_ids_f),
+        ("conv_ids",      conv_ids_f),
+        ("window_starts", window_starts_f),
+        ("valid_indices", valid_indices),
+    ]:
+        if len(arr) != expected_len:
+            raise AssertionError(
+                f"ALIGN FAIL: {name} len={len(arr)} != expected {expected_len}"
+            )
+    if (P_labels_f == -1).any():
+        raise AssertionError("ASSERT FAIL: P_labels_f still contains -1")
+    if (S_labels_f == -1).any():
+        raise AssertionError("ASSERT FAIL: S_labels_f still contains -1")
+    print(f"[t2b] ASSERT PASS: all {len([features_f, P_labels_f, S_labels_f, E_labels_f, group_ids_f, conv_ids_f, window_starts_f])} arrays aligned, "
+          f"no remaining -1 in P or S")
+
+    # ── Reporting ─────────────────────────────────────────────────────────────
+    n_convs_after = len(set(conv_ids_f.tolist()))
+    P_after_counts = {str(c): int((P_labels_f == c).sum()) for c in [0, 1]}
+    S_after_counts = {str(c): int((S_labels_f == c).sum()) for c in [0, 1]}
+
+    conv_win_counts = Counter(conv_ids_f.tolist())
+    win_counts_vals = sorted(conv_win_counts.values())
+    mean_wins = sum(win_counts_vals) / len(win_counts_vals) if win_counts_vals else 0
+    median_wins = win_counts_vals[len(win_counts_vals) // 2] if win_counts_vals else 0
+
+    P_skewed = abs(P_after_counts.get("0", 0) - P_after_counts.get("1", 0)) > 0.15 * n_after
+    S_skewed = abs(S_after_counts.get("0", 0) - S_after_counts.get("1", 0)) > 0.15 * n_after
+
+    print(f"[t2b] ── Post-filter summary ──────────────────────────────────")
+    print(f"[t2b]   windows  : {n_after}  (dropped={n_dropped} from {N})")
+    print(f"[t2b]   conversations: {n_convs_after}  (was {n_convs_full})")
+    print(f"[t2b]   P class balance (before→after filter): {P_before_counts} → {P_after_counts}  skewed={P_skewed}")
+    print(f"[t2b]   S class balance (before→after filter): {S_before_counts} → {S_after_counts}  skewed={S_skewed}")
+    print(f"[t2b]   windows/conv: min={min(win_counts_vals)}  max={max(win_counts_vals)}  "
+          f"mean={mean_wins:.1f}  median={median_wins}")
+    print(f"[t2b] ─────────────────────────────────────────────────────────")
+
+    filter_note = (
+        f"Dropped {n_dropped}/{N} windows (P=-1 OR S=-1): sessions whose "
+        f"shards were unreachable during annotation streaming. "
+        f"P before={P_before_counts} after={P_after_counts} skewed={P_skewed}. "
+        f"S before={S_before_counts} after={S_after_counts} skewed={S_skewed}."
+    )
+    if P_skewed or S_skewed:
+        print(f"[t2b] NOTE: dropping {n_dropped} windows skewed target balance — "
+              f"noted in pre-registration artifact.")
+
+    # ── Save filtered, index-aligned artifacts ────────────────────────────────
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    np.save(OUT_DIR / "P_labels.npy",          P_labels)
-    np.save(OUT_DIR / "S_labels.npy",          S_labels)
-    np.save(OUT_DIR / "E_labels.npy",          E_labels)
-    np.save(OUT_DIR / "group_ids.npy",         group_ids)
-    np.save(OUT_DIR / "conversation_ids.npy",  conv_ids)
-    np.save(OUT_DIR / "window_starts.npy",     window_starts)
+    np.save(OUT_DIR / "features.npy",          features_f)
+    np.save(OUT_DIR / "P_labels.npy",          P_labels_f)
+    np.save(OUT_DIR / "S_labels.npy",          S_labels_f)
+    np.save(OUT_DIR / "E_labels.npy",          E_labels_f)
+    np.save(OUT_DIR / "group_ids.npy",         group_ids_f)
+    np.save(OUT_DIR / "conversation_ids.npy",  conv_ids_f)
+    np.save(OUT_DIR / "window_starts.npy",     window_starts_f)
+    np.save(OUT_DIR / "valid_indices.npy",     valid_indices)
 
     pre_reg = dict(PRE_REGISTRATION)
     pre_reg["pre_registration_utc"] = datetime.datetime.utcnow().isoformat()
-    pre_reg["n_windows"] = N
-    pre_reg["n_conversations"] = len(set(conv_ids.tolist()))
+    pre_reg["n_windows_before_filter"] = N
+    pre_reg["n_windows_after_filter"]  = n_after
+    pre_reg["n_windows_dropped"]       = n_dropped
+    pre_reg["n_conversations_before_filter"] = n_convs_full
+    pre_reg["n_conversations_after_filter"]  = n_convs_after
     pre_reg["annotation_shape_info"] = shape_info
     pre_reg["derived_meta"] = {"P": P_meta, "S": S_meta, "E": E_meta}
+    pre_reg["filter_note"] = filter_note
+    pre_reg["post_filter_stats"] = {
+        "P_class_counts": P_after_counts,
+        "S_class_counts": S_after_counts,
+        "windows_per_conv": {
+            "min": min(win_counts_vals),
+            "max": max(win_counts_vals),
+            "mean": round(mean_wins, 2),
+            "median": median_wins,
+        },
+    }
     pre_reg["feature_repo"] = FEATURE_REPO_ID
     pre_reg["experiment"] = REPROBE_EXPERIMENT
     pre_reg["output_dir"] = str(OUT_DIR)
@@ -502,20 +647,25 @@ def main():
         "status": "TARGETS_DERIVED",
         "experiment": REPROBE_EXPERIMENT,
         "feature_repo": FEATURE_REPO_ID,
-        "feature_artifacts": {
-            "features": f"features/{REPROBE_EXPERIMENT}/consolidated/features.npy",
-            "group_ids": f"features/{REPROBE_EXPERIMENT}/consolidated/group_ids.npy",
-            "conversation_ids": f"features/{REPROBE_EXPERIMENT}/consolidated/conversation_ids.npy",
-            "window_starts": f"features/{REPROBE_EXPERIMENT}/consolidated/window_starts.npy",
+        "local_artifacts": {
+            "features":          str(OUT_DIR / "features.npy"),
+            "P_labels":          str(OUT_DIR / "P_labels.npy"),
+            "S_labels":          str(OUT_DIR / "S_labels.npy"),
+            "E_labels":          str(OUT_DIR / "E_labels.npy"),
+            "group_ids":         str(OUT_DIR / "group_ids.npy"),
+            "conversation_ids":  str(OUT_DIR / "conversation_ids.npy"),
+            "window_starts":     str(OUT_DIR / "window_starts.npy"),
+            "valid_indices":     str(OUT_DIR / "valid_indices.npy"),
+            "target_meta":       str(OUT_DIR / "target_meta.json"),
         },
-        "target_artifacts": {
-            "P_labels": str(OUT_DIR / "P_labels.npy"),
-            "S_labels": str(OUT_DIR / "S_labels.npy"),
-            "E_labels": str(OUT_DIR / "E_labels.npy"),
-            "target_meta": str(OUT_DIR / "target_meta.json"),
-        },
-        "n_windows": N,
-        "n_conversations": len(set(conv_ids.tolist())),
+        "n_windows_before_filter": N,
+        "n_windows_after_filter":  n_after,
+        "n_windows_dropped":       n_dropped,
+        "n_conversations_before":  n_convs_full,
+        "n_conversations_after":   n_convs_after,
+        "post_filter_P_counts":    P_after_counts,
+        "post_filter_S_counts":    S_after_counts,
+        "filter_note": filter_note,
         "pre_registration": pre_reg,
         "verdict": "PENDING",
         "note": (

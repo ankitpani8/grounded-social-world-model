@@ -170,41 +170,31 @@
       "phase": "phase0",
       "status": "DONE",
       "verdict": "T1_PARTIAL",
-      "verdict_note": "Wall-clock budget (2700s) hit after 13 shards / 19 conversations. 959 windows extracted, all consolidated artifacts written and confirmed on HF. Kaggle exit(1) reflects T1_PARTIAL (not T1_COMPLETE); extraction is valid for the probe.",
+      "verdict_note": "Two resumed runs (T1b\u2192run2). Run1: 13 shards, 19 convs, 959 windows (wall_clock_budget). Run2 (breadth, max_windows_per_conversation=10): +4 shards, +73 convs \u2192 92 total convs, 1714 windows (wall_clock_budget). Kaggle exit(0) on run2 because n_distinct_conversations=92 \u2265 80 target.",
       "experiment": "phase0-reprobe-structured",
       "model_id": "facebook/vjepa2-vitl-fpc64-256",
       "model_dtype": "float16",
       "model_frozen": true,
       "pooling_mode": "structured_13312",
       "feature_dim": 13312,
-      "n_windows": 959,
+      "n_windows": 1714,
       "n_classes": 8,
       "class_distribution": [
-        150,
-        55,
-        150,
-        55,
-        150,
-        150,
-        150,
-        99
+        283,
+        87,
+        173,
+        62,
+        415,
+        312,
+        243,
+        139
       ],
-      "target_per_class": 150,
+      "target_per_class_run1": 150,
+      "max_windows_per_conversation_run2": 10,
       "balanced": false,
-      "sessions_scanned": 34,
-      "windows_scanned": 2417,
-      "windows_kept": 959,
-      "n_distinct_conversations": 19,
-      "n_distinct_participants": 20,
+      "n_distinct_conversations": 92,
+      "n_distinct_participants": 94,
       "termination_cause": "wall_clock_budget",
-      "caps": {
-        "max_sessions_scan": 800,
-        "max_windows_scanned": 25000,
-        "wall_clock_budget_seconds": 2700.0
-      },
-      "wall_clock_elapsed_seconds": 2709.2,
-      "extract_seconds_total": 1734.4,
-      "throughput_seconds_per_window": 1.809,
       "dataset_shards_consumed": [
         "improvised/dev/0000/0000.tar",
         "improvised/dev/0000/0001.tar",
@@ -218,9 +208,13 @@
         "improvised/dev/0000/0009.tar",
         "improvised/dev/0000/0010.tar",
         "improvised/dev/0000/0011.tar",
-        "improvised/dev/0000/0012.tar"
+        "improvised/dev/0000/0012.tar",
+        "improvised/dev/0000/0013.tar",
+        "improvised/dev/0000/0014.tar",
+        "improvised/dev/0000/0015.tar",
+        "improvised/dev/0000/0016.tar"
       ],
-      "shards_uploaded_through": 10,
+      "shards_on_hf_count": 10,
       "feature_repo": "ankitpani/gswm-seamless-vjepa-feats",
       "consolidated_artifacts": [
         "features/phase0-reprobe-structured/consolidated/features.npy",
@@ -231,21 +225,28 @@
         "features/phase0-reprobe-structured/consolidated/meta.json"
       ],
       "consolidated_artifacts_verified_on_hf": true,
-      "shards_on_hf_count": 10,
       "preflight_diagnostic": "kaggle/kernels/reprobe_gpu_diag v2 PASS \u2014 N_tok=8192 no-CLS, spatial-autocorr adj=0.942 dist=0.766, feat L2=375.5",
       "gpu": "Tesla T4 (sm_75) \u2014 pinned via machine_shape=NvidiaTeslaT4",
-      "wandb": {
-        "run_id": "9e0dam4m",
-        "run_url": "https://wandb.ai/ankitpani-esade/gswm/runs/9e0dam4m"
-      },
+      "wandb": [
+        {
+          "run_id": "9e0dam4m",
+          "run_url": "https://wandb.ai/ankitpani-esade/gswm/runs/9e0dam4m",
+          "note": "run1 (959 windows, 19 convs)"
+        },
+        {
+          "run_id": "ac2f6rjt",
+          "run_url": "https://wandb.ai/ankitpani-esade/gswm/runs/ac2f6rjt",
+          "note": "run2 (1714 windows, 92 convs)"
+        }
+      ],
       "kernel": {
         "slug": "ankitpani/gswm-phase0-reprobe-structured-extract",
-        "kernel_version": 1,
-        "commit_sha": "a3fd8dd"
+        "kernel_version_run1": 1,
+        "kernel_version_run2": 2,
+        "commit_sha_run2": "f156e9a"
       },
-      "kernel_output_local": "kaggle/experiments/20260618_192200_reprobe-structured-extract/",
-      "utc_kernel": "2026-06-18T13:50:59.193846",
-      "utc_merged": "2026-06-18T19:25:00.000000"
+      "kernel_output_local_run2": "kaggle/experiments/20260618_202636_gswm-phase0-reprobe-structured-extract/",
+      "utc_final": "2026-06-18T20:26:36.000000"
     },
     "T2_probe": {
       "task": "T2_probe",
@@ -1156,36 +1157,47 @@
       "status": "TARGETS_DERIVED",
       "experiment": "phase0-reprobe-structured",
       "feature_repo": "ankitpani/gswm-seamless-vjepa-feats",
-      "feature_artifacts": {
-        "features": "features/phase0-reprobe-structured/consolidated/features.npy",
-        "group_ids": "features/phase0-reprobe-structured/consolidated/group_ids.npy",
-        "conversation_ids": "features/phase0-reprobe-structured/consolidated/conversation_ids.npy",
-        "window_starts": "features/phase0-reprobe-structured/consolidated/window_starts.npy"
-      },
-      "target_artifacts": {
+      "local_artifacts": {
+        "features": "/home/ankitpani/projects/grounded-social-world-model/experiments/phase0/reprobe_targets/features.npy",
         "P_labels": "/home/ankitpani/projects/grounded-social-world-model/experiments/phase0/reprobe_targets/P_labels.npy",
         "S_labels": "/home/ankitpani/projects/grounded-social-world-model/experiments/phase0/reprobe_targets/S_labels.npy",
         "E_labels": "/home/ankitpani/projects/grounded-social-world-model/experiments/phase0/reprobe_targets/E_labels.npy",
+        "group_ids": "/home/ankitpani/projects/grounded-social-world-model/experiments/phase0/reprobe_targets/group_ids.npy",
+        "conversation_ids": "/home/ankitpani/projects/grounded-social-world-model/experiments/phase0/reprobe_targets/conversation_ids.npy",
+        "window_starts": "/home/ankitpani/projects/grounded-social-world-model/experiments/phase0/reprobe_targets/window_starts.npy",
+        "valid_indices": "/home/ankitpani/projects/grounded-social-world-model/experiments/phase0/reprobe_targets/valid_indices.npy",
         "target_meta": "/home/ankitpani/projects/grounded-social-world-model/experiments/phase0/reprobe_targets/target_meta.json"
       },
-      "n_windows": 959,
-      "n_conversations": 19,
+      "n_windows_before_filter": 1714,
+      "n_windows_after_filter": 1714,
+      "n_windows_dropped": 0,
+      "n_conversations_before": 92,
+      "n_conversations_after": 92,
+      "post_filter_P_counts": {
+        "0": 857,
+        "1": 857
+      },
+      "post_filter_S_counts": {
+        "0": 594,
+        "1": 1120
+      },
+      "filter_note": "Dropped 0/1714 windows (P=-1 OR S=-1): sessions whose shards were unreachable during annotation streaming. P before={'0': 857, '1': 857} after={'0': 857, '1': 857} skewed=False. S before={'0': 594, '1': 1120} after={'0': 594, '1': 1120} skewed=True.",
       "pre_registration": {
-        "pre_registration_utc": "2026-06-18T14:33:48.793007",
+        "pre_registration_utc": "2026-06-18T23:29:45.368105",
         "targets": {
           "P": {
             "name": "body_motion_class",
             "source_key": "smplh:body_pose",
-            "description": "Coarse body-motion class: quantile-based binary split on the per-window L2 norm of the mean body_pose vector (mean over T within window, then L2 over the 63 joint-angle dims). Median computed across all reprobe windows; windows above/below form classes {0=low-motion, 1=high-motion}. Rationale: whole-body motion is V-JEPA's core signal; low-level colour/motion stats should not capture joint-angle configuration.",
+            "description": "Body joint configuration class: median split on the per-window L2 norm of the mean body_pose vector (mean over T within window, then L2 over the flattened joint dims from shape (T,21,3)\u2192(T,63)). Median computed across all reprobe windows; windows above median form class 1 (extended/active configuration), below form class 0. Rationale: measures RESTING JOINT CONFIGURATION across the window, NOT temporal motion flux. Low-level temporal features (frame diffs, optical flow) capture motion amplitude but not joint configuration; V-JEPA's spatial grid can encode limb positions directly. Positive-control interpretation: V-JEPA must beat the low-level baseline. If low-level alone scores high on P, that would indicate the split is confounded with global motion energy (extended poses correlate with gesturing) and P's role as a structural positive control would be weakened \u2014 we would note this in results.",
             "derivation": "binary: window_mean_body_pose_L2 >= dataset_median \u2192 1 else 0",
             "n_classes": 2
           },
           "S": {
-            "name": "gaze_attention_class",
+            "name": "gaze_lateral_class",
             "source_key": "movement:gaze_encodings",
             "source_key_fallback": "movement:head_encodings",
-            "description": "Visual-attention / gaze-toward-partner: binary split on the first principal component of the window-mean gaze encoding. PCA fit on all reprobe windows; sign convention set so that the positive class corresponds to higher values on the first PC (empirically: gaze toward partner vs. away, or lateral head orientation toward partner).  Median split on PC1 score. Rationale: gaze is spatially localised (upper face region); the new spatial-grid pooling should preserve this signal.",
-            "derivation": "binary: window_mean_gaze_enc PCA(n=1), PC1_score >= dataset_median \u2192 1 else 0",
+            "description": "Lateral gaze direction: binary classification on the per-window mean of gaze_encodings[:, 0] \u2014 the horizontal (lateral) component of the 2D gaze encoding. Threshold: 0.0 (fixed geometric origin of the horizontal axis). Class 1: mean_gaze_horizontal > 0  (rightward gaze deflection). Class 0: mean_gaze_horizontal \u2264 0  (leftward or neutral gaze). Rationale: in a face-to-face dyadic setup one lateral direction consistently corresponds to the partner's face location; horizontal gaze component > 0 is a geometrically motivated, non-data-driven proxy for 'attending toward partner'. Unlike a median split this threshold is fixed, so the class balance depends on the actual distribution of gaze in the dataset and is NOT guaranteed to be 50/50. The split is expected to be harder for low-level (spatially averaged RGB stats) than for V-JEPA's 3\u00d73 spatial grid, which spans the upper-face/eye region and can encode lateral gaze.",
+            "derivation": "binary: window_mean(gaze_encodings[:, 0]) > 0.0 \u2192 1 else 0 (fixed threshold at the geometric zero of horizontal gaze)",
             "n_classes": 2
           },
           "E": {
@@ -1230,8 +1242,11 @@
             "P_pass_S_fail": "genuine premise concern \u2192 STOP/reassess backbone"
           }
         },
-        "n_windows": 959,
-        "n_conversations": 19,
+        "n_windows_before_filter": 1714,
+        "n_windows_after_filter": 1714,
+        "n_windows_dropped": 0,
+        "n_conversations_before_filter": 92,
+        "n_conversations_after_filter": 92,
         "annotation_shape_info": {
           "smplh:body_pose": {
             "shape": [
@@ -1275,12 +1290,12 @@
           "P": {
             "source_key": "smplh:body_pose",
             "feature": "window_mean_body_pose L2",
-            "median_threshold": 3.2644989490509033,
-            "n_valid": 959,
+            "median_threshold": 3.255636692047119,
+            "n_valid": 1714,
             "n_invalid": 0,
             "class_counts": {
-              "0": 479,
-              "1": 480
+              "0": 857,
+              "1": 857
             },
             "shape_info": {
               "shape": [
@@ -1295,15 +1310,20 @@
           },
           "S": {
             "source_key": "movement:gaze_encodings",
-            "feature": "window_mean_gaze_enc PCA(n=1) PC1 score",
-            "median_threshold_pc1": 0.006779089570045471,
+            "feature": "window_mean(gaze_encodings[:, 0]) \u2014 horizontal gaze component",
+            "threshold": 0.0,
+            "threshold_type": "fixed_geometric_zero",
+            "semantics": {
+              "class_1": "rightward horizontal gaze (mean > 0)",
+              "class_0": "leftward or neutral horizontal gaze (mean <= 0)"
+            },
             "enc_dim": 2,
-            "pca_explained_variance_ratio": 0.8741187453269958,
-            "n_valid": 959,
+            "frac_rightward": 0.6534422403733956,
+            "n_valid": 1714,
             "n_invalid": 0,
             "class_counts": {
-              "0": 479,
-              "1": 480
+              "0": 594,
+              "1": 1120
             },
             "shape_info": {
               "shape": [
@@ -1318,19 +1338,36 @@
           "E": {
             "source_key": "movement:emotion_scores",
             "feature": "argmax(mean(emotion_scores[start:end], axis=0))",
-            "n_valid": 959,
+            "n_valid": 1714,
             "n_invalid": 0,
             "class_counts": {
-              "0": 150,
-              "1": 55,
-              "2": 150,
-              "3": 55,
-              "4": 150,
-              "5": 150,
-              "6": 150,
-              "7": 99
+              "0": 283,
+              "1": 87,
+              "2": 173,
+              "3": 62,
+              "4": 415,
+              "5": 312,
+              "6": 243,
+              "7": 139
             },
             "note": "DIAGNOSTIC ONLY \u2014 T2_probe FAIL verdict stands regardless."
+          }
+        },
+        "filter_note": "Dropped 0/1714 windows (P=-1 OR S=-1): sessions whose shards were unreachable during annotation streaming. P before={'0': 857, '1': 857} after={'0': 857, '1': 857} skewed=False. S before={'0': 594, '1': 1120} after={'0': 594, '1': 1120} skewed=True.",
+        "post_filter_stats": {
+          "P_class_counts": {
+            "0": 857,
+            "1": 857
+          },
+          "S_class_counts": {
+            "0": 594,
+            "1": 1120
+          },
+          "windows_per_conv": {
+            "min": 10,
+            "max": 125,
+            "mean": 18.63,
+            "median": 10
           }
         },
         "feature_repo": "ankitpani/gswm-seamless-vjepa-feats",
