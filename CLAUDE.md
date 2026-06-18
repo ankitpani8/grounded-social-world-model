@@ -14,12 +14,19 @@ Read both if they are not already in context.
 Do not start coding until you know which task (T0/T1/T2/…) is next.
 
 ## Current focus
-**Phase 0 — the kill-test.** T0 + T1 DONE & green. T1 extracted 400 perfectly-balanced
-windows (50/class × 8 classes) of frozen V-JEPA 2 ViT-L features (D=1024) over the
-seamless-interaction dev split — `feature_repo: ankitpani/gswm-seamless-vjepa-feats`,
-W&B run `2olefyqt`. **Next task: T2** — the probe + honest baselines + verdict (Phase 0
-kill-criterion lives there). Per CONVENTIONS.md §3, T2 must group-split on
-`conversation_ids.npy` (not `group_ids.npy`).
+**Phase 0 — the kill-test.** T0, T1, T2 DONE. **Verdict: PENDING_ARCHITECT** —
+numbers written, do not graduate to Phase 1 until the architect renders the
+Phase 0 verdict. T2 probe (L2 LR on V-JEPA features, 5 seeds, group-split on
+`conversation_ids.npy`, inner GroupKFold C-selection) hit **bAcc 0.2427 ±
+0.2022** vs lowlevel baseline **0.2706 ± 0.1789** — paired Δ = −2.79 pts (CI
+half-width 0.2534), shuffled at chance, majority at 0 (its train-majority
+class was absent from every test fold). **cond1 False** (probe does not beat
+strongest baseline by ≥10 pts with disjoint CIs), **cond2 True** (trivially —
+majority is zero), **cond3 True**. Power diagnostic shows the data cannot
+resolve a 10-pt gap with these 20 conversations / 5 seeds. Full record →
+`experiments/phase0/provenance.json :: tasks.T2_probe`; W&B `c1kz74v4`;
+lowlevel baseline on HF at
+`features/phase0-t1-vjepa-ext/consolidated/lowlevel_features.npy`.
 *(Update this line at each task/phase boundary.)*
 
 ## Rules of engagement (IMPORTANT)
