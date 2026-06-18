@@ -75,34 +75,49 @@ PRE_REGISTRATION = {
             "name": "body_motion_class",
             "source_key": "smplh:body_pose",
             "description": (
-                "Coarse body-motion class: quantile-based binary split on the "
-                "per-window L2 norm of the mean body_pose vector (mean over T "
-                "within window, then L2 over the 63 joint-angle dims). "
-                "Median computed across all reprobe windows; windows above/below "
-                "form classes {0=low-motion, 1=high-motion}. "
-                "Rationale: whole-body motion is V-JEPA's core signal; low-level "
-                "colour/motion stats should not capture joint-angle configuration."
+                "Body joint configuration class: median split on the per-window "
+                "L2 norm of the mean body_pose vector (mean over T within window, "
+                "then L2 over the flattened joint dims from shape (T,21,3)→(T,63)). "
+                "Median computed across all reprobe windows; windows above median "
+                "form class 1 (extended/active configuration), below form class 0. "
+                "Rationale: measures RESTING JOINT CONFIGURATION across the window, "
+                "NOT temporal motion flux. Low-level temporal features (frame diffs, "
+                "optical flow) capture motion amplitude but not joint configuration; "
+                "V-JEPA's spatial grid can encode limb positions directly. "
+                "Positive-control interpretation: V-JEPA must beat the low-level "
+                "baseline. If low-level alone scores high on P, that would indicate "
+                "the split is confounded with global motion energy (extended poses "
+                "correlate with gesturing) and P's role as a structural positive "
+                "control would be weakened — we would note this in results."
             ),
             "derivation": "binary: window_mean_body_pose_L2 >= dataset_median → 1 else 0",
             "n_classes": 2,
         },
         "S": {
-            "name": "gaze_attention_class",
+            "name": "gaze_lateral_class",
             "source_key": "movement:gaze_encodings",
             "source_key_fallback": "movement:head_encodings",
             "description": (
-                "Visual-attention / gaze-toward-partner: binary split on the "
-                "first principal component of the window-mean gaze encoding. "
-                "PCA fit on all reprobe windows; sign convention set so that "
-                "the positive class corresponds to higher values on the first PC "
-                "(empirically: gaze toward partner vs. away, or lateral head "
-                "orientation toward partner).  Median split on PC1 score. "
-                "Rationale: gaze is spatially localised (upper face region); "
-                "the new spatial-grid pooling should preserve this signal."
+                "Lateral gaze direction: binary classification on the "
+                "per-window mean of gaze_encodings[:, 0] — the horizontal "
+                "(lateral) component of the 2D gaze encoding. "
+                "Threshold: 0.0 (fixed geometric origin of the horizontal axis). "
+                "Class 1: mean_gaze_horizontal > 0  (rightward gaze deflection). "
+                "Class 0: mean_gaze_horizontal ≤ 0  (leftward or neutral gaze). "
+                "Rationale: in a face-to-face dyadic setup one lateral direction "
+                "consistently corresponds to the partner's face location; "
+                "horizontal gaze component > 0 is a geometrically motivated, "
+                "non-data-driven proxy for 'attending toward partner'. "
+                "Unlike a median split this threshold is fixed, so the class "
+                "balance depends on the actual distribution of gaze in the "
+                "dataset and is NOT guaranteed to be 50/50. "
+                "The split is expected to be harder for low-level (spatially "
+                "averaged RGB stats) than for V-JEPA's 3×3 spatial grid, which "
+                "spans the upper-face/eye region and can encode lateral gaze."
             ),
             "derivation": (
-                "binary: window_mean_gaze_enc PCA(n=1), "
-                "PC1_score >= dataset_median → 1 else 0"
+                "binary: window_mean(gaze_encodings[:, 0]) > 0.0 → 1 else 0 "
+                "(fixed threshold at the geometric zero of horizontal gaze)"
             ),
             "n_classes": 2,
         },
@@ -316,15 +331,18 @@ def derive_P(annots: dict, group_ids: np.ndarray, window_starts: np.ndarray,
 
 def derive_S(annots: dict, group_ids: np.ndarray, window_starts: np.ndarray,
              shape_info: dict) -> tuple[np.ndarray, dict]:
-    """Binary gaze/attention class from gaze_encodings (or head_encodings)."""
-    from sklearn.decomposition import PCA
+    """Binary lateral-gaze class from gaze_encodings dim 0 with fixed threshold 0.0.
 
+    gaze_encodings is (T, 2); dim 0 is the horizontal (lateral) component.
+    Threshold 0.0 is the geometric origin of the horizontal axis — not a
+    data-driven split.  Class 1 = rightward (> 0), class 0 = leftward/neutral.
+    """
     primary_key  = "movement:gaze_encodings"
     fallback_key = "movement:head_encodings"
+    THRESHOLD    = 0.0   # fixed geometric threshold — NOT a median split
 
-    # Collect window-mean encodings
-    enc_list = []
     valid_mask = []
+    horizontal_means = []
     chosen_key = primary_key
 
     for gid, ws in zip(group_ids.tolist(), window_starts.tolist()):
@@ -332,14 +350,14 @@ def derive_S(annots: dict, group_ids: np.ndarray, window_starts: np.ndarray,
         enc = ann.get(primary_key)
         if enc is None or enc.ndim != 2 or enc.shape[0] == 0:
             enc = ann.get(fallback_key)
-            if enc is not None:
+            if enc is not None and enc.ndim == 2:
                 chosen_key = fallback_key
-        if enc is not None and enc.ndim == 2 and enc.shape[0] > 0:
-            enc_list.append(enc.mean(axis=0).astype(np.float32))
+        if enc is not None and enc.ndim == 2 and enc.shape[0] > 0 and enc.shape[1] >= 1:
+            # dim 0 = horizontal gaze component
+            horizontal_means.append(float(enc[:, 0].mean()))
             valid_mask.append(True)
         else:
-            # placeholder zero vector; will be masked out
-            enc_list.append(None)
+            horizontal_means.append(0.0)
             valid_mask.append(False)
 
     valid = np.array(valid_mask)
@@ -350,29 +368,31 @@ def derive_S(annots: dict, group_ids: np.ndarray, window_starts: np.ndarray,
         labels = np.full(len(group_ids), -1, dtype=np.int64)
         return labels, {"n_valid": 0, "chosen_key": None, "error": "no_valid_encodings"}
 
-    # Build matrix of valid encodings
-    valid_encs = np.stack([e for e, v in zip(enc_list, valid_mask) if v])
-    enc_dim = valid_encs.shape[1]
-    print(f"[t2b] S encoding: key={chosen_key}  enc_dim={enc_dim}  "
-          f"n_valid={n_valid}", flush=True)
+    enc_dim = annots[next(iter(annots))].get(primary_key,
+              annots[next(iter(annots))].get(fallback_key)).shape[1]
+    h_arr = np.array(horizontal_means, dtype=np.float32)
 
-    # PCA to 1 component; median split on PC1 score
-    pca = PCA(n_components=1, random_state=0)
-    pc1_scores = pca.fit_transform(valid_encs).squeeze(1)
-    median_pc1 = float(np.median(pc1_scores))
-    binary_valid = (pc1_scores >= median_pc1).astype(np.int64)
+    # Fixed threshold: class 1 = rightward (> 0), class 0 = leftward/neutral
+    labels = (h_arr > THRESHOLD).astype(np.int64)
+    labels[~valid] = -1
 
-    # Map back to full array
-    labels = np.full(len(group_ids), -1, dtype=np.int64)
-    valid_idx = np.where(valid)[0]
-    labels[valid_idx] = binary_valid
+    frac_right = float((labels[valid] == 1).sum()) / n_valid
+    print(f"[t2b] S label: key={chosen_key}  enc_dim={enc_dim}  "
+          f"threshold=0.0 (fixed)  frac_right={frac_right:.3f}  "
+          f"class_0={(labels==0).sum()}  class_1={(labels==1).sum()}",
+          flush=True)
 
     meta = {
         "source_key": chosen_key,
-        "feature": "window_mean_gaze_enc PCA(n=1) PC1 score",
-        "median_threshold_pc1": median_pc1,
+        "feature": "window_mean(gaze_encodings[:, 0]) — horizontal gaze component",
+        "threshold": THRESHOLD,
+        "threshold_type": "fixed_geometric_zero",
+        "semantics": {
+            "class_1": "rightward horizontal gaze (mean > 0)",
+            "class_0": "leftward or neutral horizontal gaze (mean <= 0)",
+        },
         "enc_dim": enc_dim,
-        "pca_explained_variance_ratio": float(pca.explained_variance_ratio_[0]),
+        "frac_rightward": frac_right,
         "n_valid": n_valid,
         "n_invalid": int((~valid).sum()),
         "class_counts": {
@@ -381,9 +401,6 @@ def derive_S(annots: dict, group_ids: np.ndarray, window_starts: np.ndarray,
         },
         "shape_info": shape_info.get(primary_key, shape_info.get(fallback_key, {})),
     }
-    print(f"[t2b] S label: key={chosen_key}  enc_dim={enc_dim}  "
-          f"median_pc1={median_pc1:.4f}  "
-          f"class_0={meta['class_counts']['0']}  class_1={meta['class_counts']['1']}")
     return labels, meta
 
 

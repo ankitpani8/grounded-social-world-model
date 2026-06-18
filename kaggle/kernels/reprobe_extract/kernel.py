@@ -234,16 +234,23 @@ cfg = ExtractConfig(
     # Structured pooling: the key change vs T1.
     pooling_mode="structured_13312",
 
-    # More conversations: target 150/class → 1200 total; scan 3 chunks × 20
-    # shards = up to 60 shard paths.  With ~4–5 sessions/shard this yields
-    # ~240–300 sessions ≈ 120–150 distinct conversations (vs 20 in T1).
-    target_per_class=150,
+    # BREADTH RUN — goal: ≥80 distinct conversations (was 19 after T1b).
+    # Strategy: cap windows per conversation at 10 so GPU budget buys new
+    # conversations rather than depth inside the same 19.
+    #   target_per_class=9999: no emotion-class cap — let all windows through.
+    #   max_windows_per_conversation=10: hard conv-level cap (new in vjepa2_extract).
+    #   probe_chunks=8 × 20 shards = 160 shard paths (vs 60 before).
+    #   ~1.5 convs/shard × 160 shards = ~240 candidate conversations.
+    # Expected per run: ~27 new shards × 1.5 convs × 10 windows = ~400 new
+    # windows, +~40 new convs.  ~2–3 resumed runs reach ≥80 distinct convs.
+    target_per_class=9999,
     n_classes=8,
+    max_windows_per_conversation=10,
     use_probe_shard_paths=True,
-    probe_chunks=3,
+    probe_chunks=8,
     probe_shards_per_chunk=20,
-    max_sessions_scan=800,
-    max_windows_scanned=25_000,
+    max_sessions_scan=2000,
+    max_windows_scanned=50_000,
 
     window_frames=64,
     window_stride=64,
@@ -251,7 +258,8 @@ cfg = ExtractConfig(
     shard_size=100,
     max_short_side=320,
 
-    # Budget: 1200 windows × ~1.8s/window ≈ 36 min extraction + ~5 min setup.
+    # With conv cap=10, GPU time per new shard ≈ 20×1.8s=36s vs 133s before.
+    # Shard streaming ≈ 52s/shard.  ~27 shards fit in 40 min active budget.
     # Outer watchdog is 55 min; give loop 45 min.
     wall_clock_budget_seconds=2700.0,
     watchdog_grace_seconds=120.0,
@@ -263,14 +271,21 @@ cfg = ExtractConfig(
     seed=0,
 )
 
+CONV_TARGET = 80
+
 print(f"[reprobe] {_t()} entering run_extraction() "
       f"(pooling_mode={cfg.pooling_mode}, "
-      f"target_per_class={cfg.target_per_class}, "
-      f"experiment={cfg.experiment})", flush=True)
+      f"max_windows_per_conversation={cfg.max_windows_per_conversation}, "
+      f"experiment={cfg.experiment}, "
+      f"conv_target={CONV_TARGET})", flush=True)
 prov = run_extraction(cfg)
+
+n_convs = prov.get("n_distinct_conversations", 0)
+print(f"[reprobe] {_t()} distinct_conversations={n_convs}  target={CONV_TARGET}", flush=True)
 
 out = WORK / "reprobe_provenance.json"
 out.write_text(json.dumps(prov, indent=2))
 print(f"[reprobe] {_t()} provenance → {out}", flush=True)
 print(json.dumps(prov, indent=2), flush=True)
-sys.exit(0 if prov.get("verdict") == "T1_COMPLETE" else 1)
+# Exit 0 only when conversation target reached; otherwise re-push to resume.
+sys.exit(0 if n_convs >= CONV_TARGET else 1)

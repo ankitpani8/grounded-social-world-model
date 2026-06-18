@@ -119,6 +119,11 @@ class ExtractConfig:
     # "structured_13312" — reprobe structure-preserving pooling → (13312,)
     pooling_mode: str = "mean"
 
+    # Cap on windows extracted from any single conversation_id.  Default is
+    # effectively unlimited (9999).  Set to a small value (8–12) for breadth
+    # runs where the goal is many distinct conversations, not depth per conv.
+    max_windows_per_conversation: int = 9999
+
     # Test hook: when True, skip model load + HF push; use random features.
     # Only the local smoke test should set this.
     dry_run: bool = False
@@ -479,8 +484,18 @@ def run_extraction(cfg: ExtractConfig) -> dict[str, Any]:
     (feats_chunks, labels_chunks, gids_chunks, conv_chunks, starts_chunks,
      done_set, next_shard, class_counts) = _load_existing_state(cfg)
     target_total = cfg.target_per_class * cfg.n_classes
+
+    # Per-conversation window count rebuilt from resumed shards.
+    conv_window_counts: dict[str, int] = {}
+    for conv_arr in conv_chunks:
+        for cid in conv_arr.tolist():
+            key = str(cid)
+            conv_window_counts[key] = conv_window_counts.get(key, 0) + 1
+
     print(f"[T1] Resume: {sum(class_counts)}/{target_total} windows done; "
-          f"per-class={class_counts}; next_shard={next_shard}")
+          f"per-class={class_counts}; next_shard={next_shard}; "
+          f"distinct_convs={len(conv_window_counts)}; "
+          f"max_windows_per_conversation={cfg.max_windows_per_conversation}")
 
     # ── Model ───────────────────────────────────────────────────────────────
     needed_total = target_total - sum(class_counts)
@@ -590,6 +605,7 @@ def run_extraction(cfg: ExtractConfig) -> dict[str, Any]:
             "sessions_consumed": sessions_consumed,
             "windows_scanned": windows_scanned,
             "windows_extracted_total": sum(class_counts),
+            "distinct_conversations": len(conv_window_counts),
             "class_counts": list(class_counts),
             "shards_uploaded_through": next_shard,
             "shards_consumed": list(shards_consumed),
@@ -623,8 +639,8 @@ def run_extraction(cfg: ExtractConfig) -> dict[str, Any]:
         shards_consumed.append(shard_path)
         url = shard_url(shard_path, repo_id=cfg.dataset_id)
         print(f"[T1] [{_elapsed():.0f}s] Streaming shard {shard_path} "
-              f"(progress: {sum(class_counts)}/{target_total} windows, "
-              f"per-class={class_counts}) …", flush=True)
+              f"(windows={sum(class_counts)}/{target_total}, "
+              f"convs={len(conv_window_counts)}) …", flush=True)
 
         for session_id, mp4_bytes, npz in iter_sessions(url, cfg.hf_token):
             sessions_consumed += 1
@@ -660,7 +676,14 @@ def run_extraction(cfg: ExtractConfig) -> dict[str, Any]:
                   f"conv={conv_id}", flush=True)
 
             keep: list[tuple[int, int, int]] = []
+            # How many more windows we may take from this conversation.
+            remaining_for_conv = (
+                cfg.max_windows_per_conversation
+                - conv_window_counts.get(str(conv_id), 0)
+            )
             for s, e_, c in windows:
+                if len(keep) >= remaining_for_conv:
+                    break  # conv_id is fixed per session; no point scanning further
                 if (session_id, s) in done_set:
                     continue
                 if class_counts[c] >= cfg.target_per_class:
@@ -716,11 +739,15 @@ def run_extraction(cfg: ExtractConfig) -> dict[str, Any]:
                 buf_starts.append(int(s))
                 class_counts[c] += 1
                 done_set.add((str(session_id), int(s)))
+                conv_window_counts[str(conv_id)] = (
+                    conv_window_counts.get(str(conv_id), 0) + 1
+                )
 
                 if run is not None:
                     run.log({
                         f"class_{c}_count": class_counts[c],
                         "windows_total": sum(class_counts),
+                        "distinct_conversations": len(conv_window_counts),
                         "extract_seconds": dt,
                     })
 
