@@ -1067,6 +1067,70 @@
         "numpy": "2.2.6"
       },
       "utc": "2026-06-18T10:56:10.681034"
+    },
+    "T2b_social_probe": {
+      "task": "T2b_social_probe",
+      "phase": "phase0",
+      "status": "PRE_REGISTERED",
+      "verdict": "PENDING",
+      "experiment": "phase0-reprobe-structured",
+      "feature_repo": "ankitpani/gswm-seamless-vjepa-feats",
+      "pooling_mode": "structured_7168",
+      "note": "New pre-registered experiment. T2_probe FAIL verdict stands regardless of this outcome.",
+      "pre_registration": {
+        "registered_utc": "2026-06-18",
+        "targets": {
+          "P": {
+            "name": "body_motion_class",
+            "source_key": "smplh:body_pose",
+            "derivation": "binary: window_mean_body_pose L2 >= dataset_median → 1 else 0",
+            "role": "positive_control — V-JEPA must pass; pipeline broken if not",
+            "n_classes": 2
+          },
+          "S": {
+            "name": "gaze_attention_class",
+            "source_key": "movement:gaze_encodings",
+            "source_key_fallback": "movement:head_encodings",
+            "derivation": "binary: window_mean_gaze_enc PCA(n=1) PC1 score >= dataset_median → 1 else 0",
+            "role": "primary_social_target — the discriminating test",
+            "n_classes": 2
+          },
+          "E": {
+            "name": "emotion_reprobe",
+            "source_key": "movement:emotion_scores",
+            "derivation": "argmax(mean(emotion_scores[start:end], axis=0))",
+            "role": "diagnostic_only — T2_probe FAIL verdict stands",
+            "n_classes": 8
+          }
+        },
+        "protocol": {
+          "split": "GroupShuffleSplit on conversation_ids",
+          "n_seeds": 5,
+          "test_fraction": 0.2,
+          "inner_cv": "GroupKFold(n_splits=4) within train conversations",
+          "C_grid": [0.01, 0.1, 1.0, 10.0, 100.0],
+          "probe": "L2 LogisticRegression(class_weight=balanced) on V-JEPA features",
+          "baselines": ["majority_class", "lowlevel_reprobe", "shuffled"],
+          "metric_primary": "balanced_accuracy",
+          "metric_secondary": "macro_f1",
+          "ci_method": "Student-t, df=n_seeds-1"
+        },
+        "kill_criterion": {
+          "delta_threshold_pts": 10.0,
+          "requirement": "V-JEPA probe balanced-acc beats strongest of {majority, lowlevel} by >=10 pts with non-overlapping 95% CIs across >=5 seeds AND shuffled at chance",
+          "shuffled_chance_tolerance": 0.05,
+          "verdict_logic": {
+            "P_fails": "pipeline/pooling broken — fix before conclusion",
+            "P_pass_S_pass": "premise SURVIVES — Phase 0 graduates (caveat: facial affect not readable off this backbone)",
+            "P_pass_S_fail": "genuine premise concern — STOP/reassess backbone"
+          }
+        },
+        "target_derivation_script": "experiments/phase0/t2b_derive_targets.py",
+        "extraction_kernels": {
+          "diagnostic": "kaggle/kernels/reprobe_gpu_diag",
+          "full_extraction": "kaggle/kernels/reprobe_extract"
+        }
+      }
     }
   }
 }

@@ -1,0 +1,16 @@
+{
+  "id": "ankitpani/gswm-phase0-reprobe-extract",
+  "title": "GSWM Phase0 Reprobe Structured Extract",
+  "code_file": "kernel.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": true,
+  "machine_shape": "NvidiaTeslaT4",
+  "enable_tpu": false,
+  "enable_internet": true,
+  "dataset_sources": ["ankitpani/gswm-secrets"],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "model_sources": ["minhtrthn/vjepa2/pyTorch/default/1"]
+}

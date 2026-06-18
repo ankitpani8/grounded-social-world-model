@@ -1,4 +1,4 @@
-"""Frozen V-JEPA 2 feature extraction with shard-and-resume (Phase 0 / T1).
+"""Frozen V-JEPA 2 feature extraction with shard-and-resume (Phase 0 / T1 + reprobe).
 
 Pipeline
 --------
@@ -8,8 +8,11 @@ Pipeline
    (same frames as fed to V-JEPA — temporal alignment is exact).
 3. Keep windows whose class is still below ``target_per_class`` until all 8
    classes are filled (``target_per_class * n_classes`` windows in total).
-4. For each kept window: mean-pool the encoder's ``last_hidden_state`` over the
-   patch + temporal token axis → one fixed-length vector.
+4. For each kept window: pool the encoder's ``last_hidden_state`` according to
+   ``cfg.pooling_mode``:
+     - ``"mean"`` (T1/default): global mean over all tokens → (1024,)
+     - ``"structured_7168"`` (reprobe): compact structure-preserving → (7168,)
+       See ``_STRUCTURED_POOLING_SPEC`` for the exact scheme.
 5. Every ``shard_size`` windows, flush a ``part_NNNN.npz`` to
    ``features/<experiment>/`` on the HF feature repo + ``/kaggle/working``.
 6. At end, consolidate ``features.npy / labels.npy / group_ids.npy /
@@ -111,6 +114,11 @@ class ExtractConfig:
     device_map: str = "auto"
     seed: int = 0
 
+    # Pooling strategy applied to last_hidden_state.
+    # "mean"            — original T1 global mean → (1024,) [default; backward-compat]
+    # "structured_7168" — reprobe compact structured pooling → (7168,)
+    pooling_mode: str = "mean"
+
     # Test hook: when True, skip model load + HF push; use random features.
     # Only the local smoke test should set this.
     dry_run: bool = False
@@ -172,6 +180,111 @@ def _extract_one(model, processor, window_frames: np.ndarray) -> np.ndarray:
     # last_hidden_state: (B=1, N_patches × N_temporal, D).
     feats = outputs.last_hidden_state.mean(dim=1).squeeze(0)
     return feats.float().cpu().numpy()
+
+
+# ── Structured compact pooling (reprobe) ─────────────────────────────────────
+#
+# Model: facebook/vjepa2-vitl-fpc64-256
+#   last_hidden_state: (1, N_tok, 1024)
+#   N_tok = T_tok × H_tok × W_tok = 32 × 16 × 16 = 8192
+#     T_tok = 64 frames / tube_size=2 = 32
+#     H_tok = 256 / patch_size=16 = 16
+#     W_tok = 256 / patch_size=16 = 16
+#   (CLS token prepended → N_tok=8193; handled by stripping first token)
+#
+# Proposal (pre-registered in provenance.json::T2b_social_probe.pre_registration):
+#   Component               Dims  Rationale
+#   global_mean             1024  Background signal; replicates T1 mean
+#   global_max              1024  Peak activation; captures rare-event tokens
+#   spatial_2x2_tmean       4096  2×2 quadrant avg (TL/TR/BL/BR), mean over T;
+#                                 preserves coarse spatial location for
+#                                 gaze/gesture/posture which are region-localised
+#   temporal_std            1024  Std of spatial-mean time series over T;
+#                                 captures motion dynamics stripped of static bias
+#   ─────────────────────────────────────────────────────────────
+#   Total                   7168  < 8–10 K target; no full token grid stored
+
+_STRUCTURED_POOLING_SPEC: dict = {
+    "name": "structured_7168",
+    "model": "facebook/vjepa2-vitl-fpc64-256",
+    "last_hidden_state_shape_expected": [1, 8192, 1024],
+    "T_tok": 32,   # 64 frames / tube_size=2
+    "H_tok": 16,   # 256 / patch_size=16
+    "W_tok": 16,   # 256 / patch_size=16
+    "cls_strip": True,   # strip leading CLS if N_tok = T*H*W + 1
+    "components": {
+        "global_mean": 1024,
+        "global_max": 1024,
+        "spatial_2x2_temporal_mean": 4096,
+        "temporal_std": 1024,
+    },
+    "total_dims": 7168,
+    "description": (
+        "global_mean(1024) + global_max(1024) "
+        "+ spatial_2x2_tmean(4096: reshape→(T=32,H=16,W=16,D=1024), "
+        "view(T,2,8,2,8,D).mean((2,4))→(T,2,2,D), mean(T)→(4096,)) "
+        "+ temporal_std(1024: grid.mean((H,W))→(T,D), std(T)→(1024,))"
+    ),
+}
+
+
+def _extract_one_structured(model, processor, window_frames: np.ndarray) -> np.ndarray:
+    """Run V-JEPA + structure-preserving compact pooling → (7168,) fp32.
+
+    See ``_STRUCTURED_POOLING_SPEC`` for the exact scheme and token-grid
+    assumptions. The diagnostic kernel (reprobe_gpu_diag) must pass before
+    running the full extraction with this pooling.
+    """
+    import torch
+
+    spec = _STRUCTURED_POOLING_SPEC
+    T_tok = spec["T_tok"]
+    H_tok = spec["H_tok"]
+    W_tok = spec["W_tok"]
+    expected_base = T_tok * H_tok * W_tok
+
+    inputs = _process_video_inputs(processor, window_frames)
+    device = next(model.parameters()).device
+    inputs = {k: v.to(device) for k, v in inputs.items()}
+    with torch.no_grad():
+        outputs = model(**inputs)
+
+    # (1, N_tok, D) → (N_tok, D) on CPU fp32
+    lhs = outputs.last_hidden_state.squeeze(0).float().cpu()
+    N_tok, D = lhs.shape
+
+    # Handle optional leading CLS token
+    if N_tok == expected_base + 1:
+        lhs = lhs[1:]
+        N_tok = expected_base
+    if N_tok != expected_base:
+        raise ValueError(
+            f"last_hidden_state N_tok={N_tok}, expected {expected_base} "
+            f"(T={T_tok}×H={H_tok}×W={W_tok}) or {expected_base+1} with CLS. "
+            f"Re-check tube_size/patch_size; update _STRUCTURED_POOLING_SPEC."
+        )
+
+    # 1. Global mean and max over all tokens
+    global_mean = lhs.mean(dim=0)                # (D,)
+    global_max  = lhs.max(dim=0).values          # (D,)
+
+    # 2. Spatial 2×2 quadrant pool, mean over temporal
+    # Reshape to (T, H, W, D), split H→(2, H//2) and W→(2, W//2),
+    # mean over the 8×8 intra-quadrant dims, then mean over T.
+    grid = lhs.view(T_tok, H_tok, W_tok, D)
+    # (T, 2, 8, 2, 8, D) — dim-1=quadrant-row, dim-2=patch-row-in-quad, etc.
+    grid_q = grid.view(T_tok, 2, H_tok // 2, 2, W_tok // 2, D)
+    quad = grid_q.mean(dim=(2, 4))               # (T, 2, 2, D)
+    spatial_2x2 = quad.mean(dim=0).reshape(-1)   # (4096,)
+
+    # 3. Temporal std of spatial-mean time series
+    spatial_mean_t = grid.mean(dim=(1, 2))       # (T, D)
+    temporal_std = spatial_mean_t.std(dim=0)     # (D,)
+    temporal_std = torch.nan_to_num(temporal_std, nan=0.0)
+
+    feat = torch.cat([global_mean, global_max, spatial_2x2, temporal_std])
+    assert feat.shape[0] == spec["total_dims"], feat.shape
+    return feat.numpy()
 
 
 # ── Resume ───────────────────────────────────────────────────────────────────
@@ -550,7 +663,12 @@ def run_extraction(cfg: ExtractConfig) -> dict[str, Any]:
                 t0 = time.time()
                 try:
                     if cfg.dry_run or model is None:
-                        feat = rng.standard_normal(1024).astype(np.float32)
+                        _dim = (_STRUCTURED_POOLING_SPEC["total_dims"]
+                                if cfg.pooling_mode == "structured_7168"
+                                else 1024)
+                        feat = rng.standard_normal(_dim).astype(np.float32)
+                    elif cfg.pooling_mode == "structured_7168":
+                        feat = _extract_one_structured(model, processor, window_arr)
                     else:
                         feat = _extract_one(model, processor, window_arr)
                 except Exception as ex:
@@ -664,8 +782,16 @@ def run_extraction(cfg: ExtractConfig) -> dict[str, Any]:
             "video_decode_max_short_side": cfg.max_short_side,
         },
         "pooling": (
-            "mean over the (patch × temporal) token axis of "
-            "encoder.last_hidden_state → (D,)"
+            _STRUCTURED_POOLING_SPEC["description"]
+            if cfg.pooling_mode == "structured_7168"
+            else "mean over the (patch × temporal) token axis of "
+                 "encoder.last_hidden_state → (D,)"
+        ),
+        "pooling_mode": cfg.pooling_mode,
+        "pooling_spec": (
+            _STRUCTURED_POOLING_SPEC
+            if cfg.pooling_mode == "structured_7168"
+            else None
         ),
         "feature_dim": (int(features.shape[1]) if features.ndim == 2 and features.size else None),
         "label_scheme": (
@@ -721,6 +847,7 @@ def run_extraction(cfg: ExtractConfig) -> dict[str, Any]:
         "dataset_prefix": cfg.dataset_prefix,
         "windowing": meta["windowing"],
         "pooling": meta["pooling"],
+        "pooling_mode": cfg.pooling_mode,
         "feature_dim": meta["feature_dim"],
         "n_windows": meta["n_windows"],
         "n_classes": cfg.n_classes,
