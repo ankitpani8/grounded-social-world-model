@@ -169,7 +169,8 @@
       "task": "T2_probe",
       "phase": "phase0",
       "status": "DONE",
-      "verdict": "PENDING_ARCHITECT",
+      "verdict": "FAIL",
+      "verdict_note": "kill_criterion cond1 False (V-JEPA bAcc 0.243 vs low-level 0.271, Δ=-2.79pts, CIs overlapping). Diagnosis: target-mismatch (facial affect vs whole-body model) + pooling-destroyed-locality + underpowered (20 convs, CI half-width 0.25). Verdict rendered 2026-06-18. See experiments/phase0/FINDINGS.md. Discriminating re-probe: tasks.T2b_social_probe (new pre-registered test — this verdict stands regardless of re-probe outcome).",
       "experiment": "phase0-t1-vjepa-ext",
       "feature_repo": "ankitpani/gswm-seamless-vjepa-feats",
       "feature_artifacts": [
