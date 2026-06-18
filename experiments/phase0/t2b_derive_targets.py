@@ -276,9 +276,10 @@ def derive_P(annots: dict, group_ids: np.ndarray, window_starts: np.ndarray,
     for gid, ws in zip(group_ids.tolist(), window_starts.tolist()):
         ann = annots.get((str(gid), int(ws)), {})
         bp = ann.get(key)
-        if bp is not None and bp.ndim == 2 and bp.shape[0] > 0:
-            # Mean pose over window, then L2 over joint-angle dims
-            mean_pose = bp.mean(axis=0)
+        if bp is not None and bp.ndim >= 2 and bp.shape[0] > 0:
+            # body_pose is (T, J, 3) or (T, J*3) — flatten joint dims then mean over T
+            bp_flat = bp.reshape(bp.shape[0], -1).astype(np.float32)
+            mean_pose = bp_flat.mean(axis=0)
             norm = float(np.linalg.norm(mean_pose))
             norms.append(norm)
             valid_mask.append(True)

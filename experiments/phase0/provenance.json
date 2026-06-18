@@ -165,12 +165,94 @@
       "utc_kernel": "2026-06-17T22:37:15.411160",
       "utc_merged": "2026-06-17T22:42:20.633706"
     },
+    "T1b_reprobe_extract": {
+      "task": "T1b_reprobe_extract",
+      "phase": "phase0",
+      "status": "DONE",
+      "verdict": "T1_PARTIAL",
+      "verdict_note": "Wall-clock budget (2700s) hit after 13 shards / 19 conversations. 959 windows extracted, all consolidated artifacts written and confirmed on HF. Kaggle exit(1) reflects T1_PARTIAL (not T1_COMPLETE); extraction is valid for the probe.",
+      "experiment": "phase0-reprobe-structured",
+      "model_id": "facebook/vjepa2-vitl-fpc64-256",
+      "model_dtype": "float16",
+      "model_frozen": true,
+      "pooling_mode": "structured_13312",
+      "feature_dim": 13312,
+      "n_windows": 959,
+      "n_classes": 8,
+      "class_distribution": [
+        150,
+        55,
+        150,
+        55,
+        150,
+        150,
+        150,
+        99
+      ],
+      "target_per_class": 150,
+      "balanced": false,
+      "sessions_scanned": 34,
+      "windows_scanned": 2417,
+      "windows_kept": 959,
+      "n_distinct_conversations": 19,
+      "n_distinct_participants": 20,
+      "termination_cause": "wall_clock_budget",
+      "caps": {
+        "max_sessions_scan": 800,
+        "max_windows_scanned": 25000,
+        "wall_clock_budget_seconds": 2700.0
+      },
+      "wall_clock_elapsed_seconds": 2709.2,
+      "extract_seconds_total": 1734.4,
+      "throughput_seconds_per_window": 1.809,
+      "dataset_shards_consumed": [
+        "improvised/dev/0000/0000.tar",
+        "improvised/dev/0000/0001.tar",
+        "improvised/dev/0000/0002.tar",
+        "improvised/dev/0000/0003.tar",
+        "improvised/dev/0000/0004.tar",
+        "improvised/dev/0000/0005.tar",
+        "improvised/dev/0000/0006.tar",
+        "improvised/dev/0000/0007.tar",
+        "improvised/dev/0000/0008.tar",
+        "improvised/dev/0000/0009.tar",
+        "improvised/dev/0000/0010.tar",
+        "improvised/dev/0000/0011.tar",
+        "improvised/dev/0000/0012.tar"
+      ],
+      "shards_uploaded_through": 10,
+      "feature_repo": "ankitpani/gswm-seamless-vjepa-feats",
+      "consolidated_artifacts": [
+        "features/phase0-reprobe-structured/consolidated/features.npy",
+        "features/phase0-reprobe-structured/consolidated/labels.npy",
+        "features/phase0-reprobe-structured/consolidated/group_ids.npy",
+        "features/phase0-reprobe-structured/consolidated/conversation_ids.npy",
+        "features/phase0-reprobe-structured/consolidated/window_starts.npy",
+        "features/phase0-reprobe-structured/consolidated/meta.json"
+      ],
+      "consolidated_artifacts_verified_on_hf": true,
+      "shards_on_hf_count": 10,
+      "preflight_diagnostic": "kaggle/kernels/reprobe_gpu_diag v2 PASS \u2014 N_tok=8192 no-CLS, spatial-autocorr adj=0.942 dist=0.766, feat L2=375.5",
+      "gpu": "Tesla T4 (sm_75) \u2014 pinned via machine_shape=NvidiaTeslaT4",
+      "wandb": {
+        "run_id": "9e0dam4m",
+        "run_url": "https://wandb.ai/ankitpani-esade/gswm/runs/9e0dam4m"
+      },
+      "kernel": {
+        "slug": "ankitpani/gswm-phase0-reprobe-structured-extract",
+        "kernel_version": 1,
+        "commit_sha": "a3fd8dd"
+      },
+      "kernel_output_local": "kaggle/experiments/20260618_192200_reprobe-structured-extract/",
+      "utc_kernel": "2026-06-18T13:50:59.193846",
+      "utc_merged": "2026-06-18T19:25:00.000000"
+    },
     "T2_probe": {
       "task": "T2_probe",
       "phase": "phase0",
       "status": "DONE",
       "verdict": "FAIL",
-      "verdict_note": "kill_criterion cond1 False (V-JEPA bAcc 0.243 vs low-level 0.271, Δ=-2.79pts, CIs overlapping). Diagnosis: target-mismatch (facial affect vs whole-body model) + pooling-destroyed-locality + underpowered (20 convs, CI half-width 0.25). Verdict rendered 2026-06-18. See experiments/phase0/FINDINGS.md. Discriminating re-probe: tasks.T2b_social_probe (new pre-registered test — this verdict stands regardless of re-probe outcome).",
+      "verdict_note": "kill_criterion cond1 False (V-JEPA bAcc 0.243 vs low-level 0.271, \u0394=-2.79pts, CIs overlapping). Diagnosis: target-mismatch (facial affect vs whole-body model) + pooling-destroyed-locality + underpowered (20 convs, CI half-width 0.25). Verdict rendered 2026-06-18. See experiments/phase0/FINDINGS.md. Discriminating re-probe: tasks.T2b_social_probe (new pre-registered test \u2014 this verdict stands regardless of re-probe outcome).",
       "experiment": "phase0-t1-vjepa-ext",
       "feature_repo": "ankitpani/gswm-seamless-vjepa-feats",
       "feature_artifacts": [
@@ -1071,78 +1153,192 @@
     "T2b_social_probe": {
       "task": "T2b_social_probe",
       "phase": "phase0",
-      "status": "PRE_REGISTERED",
-      "verdict": "PENDING",
+      "status": "TARGETS_DERIVED",
       "experiment": "phase0-reprobe-structured",
       "feature_repo": "ankitpani/gswm-seamless-vjepa-feats",
-      "pooling_mode": "structured_13312",
-      "note": "New pre-registered experiment. T2_probe FAIL verdict stands regardless of this outcome.",
+      "feature_artifacts": {
+        "features": "features/phase0-reprobe-structured/consolidated/features.npy",
+        "group_ids": "features/phase0-reprobe-structured/consolidated/group_ids.npy",
+        "conversation_ids": "features/phase0-reprobe-structured/consolidated/conversation_ids.npy",
+        "window_starts": "features/phase0-reprobe-structured/consolidated/window_starts.npy"
+      },
+      "target_artifacts": {
+        "P_labels": "/home/ankitpani/projects/grounded-social-world-model/experiments/phase0/reprobe_targets/P_labels.npy",
+        "S_labels": "/home/ankitpani/projects/grounded-social-world-model/experiments/phase0/reprobe_targets/S_labels.npy",
+        "E_labels": "/home/ankitpani/projects/grounded-social-world-model/experiments/phase0/reprobe_targets/E_labels.npy",
+        "target_meta": "/home/ankitpani/projects/grounded-social-world-model/experiments/phase0/reprobe_targets/target_meta.json"
+      },
+      "n_windows": 959,
+      "n_conversations": 19,
       "pre_registration": {
-        "registered_utc": "2026-06-18",
-        "pooling_spec": {
-          "name": "structured_13312",
-          "components": {"global_mean": 1024, "global_max": 1024, "spatial_3x3_temporal_mean": 9216, "temporal_std": 1024, "temporal_max_abs_diff": 1024},
-          "total_dims": 13312,
-          "layout": [
-            {"name": "global_mean",           "slice": [0, 1024]},
-            {"name": "global_max",            "slice": [1024, 2048]},
-            {"name": "spatial_3x3_tmean",     "slice": [2048, 11264]},
-            {"name": "temporal_std",          "slice": [11264, 12288]},
-            {"name": "temporal_max_abs_diff", "slice": [12288, 13312]}
-          ]
-        },
+        "pre_registration_utc": "2026-06-18T14:33:48.793007",
         "targets": {
           "P": {
             "name": "body_motion_class",
             "source_key": "smplh:body_pose",
-            "derivation": "binary: window_mean_body_pose L2 >= dataset_median → 1 else 0",
-            "role": "positive_control — V-JEPA must pass; pipeline broken if not",
+            "description": "Coarse body-motion class: quantile-based binary split on the per-window L2 norm of the mean body_pose vector (mean over T within window, then L2 over the 63 joint-angle dims). Median computed across all reprobe windows; windows above/below form classes {0=low-motion, 1=high-motion}. Rationale: whole-body motion is V-JEPA's core signal; low-level colour/motion stats should not capture joint-angle configuration.",
+            "derivation": "binary: window_mean_body_pose_L2 >= dataset_median \u2192 1 else 0",
             "n_classes": 2
           },
           "S": {
             "name": "gaze_attention_class",
             "source_key": "movement:gaze_encodings",
             "source_key_fallback": "movement:head_encodings",
-            "derivation": "binary: window_mean_gaze_enc PCA(n=1) PC1 score >= dataset_median → 1 else 0",
-            "role": "primary_social_target — the discriminating test",
+            "description": "Visual-attention / gaze-toward-partner: binary split on the first principal component of the window-mean gaze encoding. PCA fit on all reprobe windows; sign convention set so that the positive class corresponds to higher values on the first PC (empirically: gaze toward partner vs. away, or lateral head orientation toward partner).  Median split on PC1 score. Rationale: gaze is spatially localised (upper face region); the new spatial-grid pooling should preserve this signal.",
+            "derivation": "binary: window_mean_gaze_enc PCA(n=1), PC1_score >= dataset_median \u2192 1 else 0",
             "n_classes": 2
           },
           "E": {
             "name": "emotion_reprobe",
             "source_key": "movement:emotion_scores",
-            "derivation": "argmax(mean(emotion_scores[start:end], axis=0))",
-            "role": "diagnostic_only — T2_probe FAIL verdict stands",
+            "description": "8-class emotion label (identical to T1/T2) on the NEW reprobe windows: argmax(mean(emotion_scores[start:end])).  Diagnostic only \u2014 the T2_probe FAIL verdict stands regardless.",
+            "derivation": "argmax(mean(movement:emotion_scores[start:end], axis=0))",
             "n_classes": 8
           }
         },
         "protocol": {
-          "split": "GroupShuffleSplit on conversation_ids",
+          "split": "GroupShuffleSplit on conversation_ids (same as T2_probe)",
           "n_seeds": 5,
           "test_fraction": 0.2,
-          "inner_cv": "GroupKFold(n_splits=4) within train conversations",
-          "C_grid": [0.01, 0.1, 1.0, 10.0, 100.0],
-          "probe": "L2 LogisticRegression(class_weight=balanced) on V-JEPA features",
-          "baselines": ["majority_class", "lowlevel_reprobe", "shuffled"],
+          "inner_cv": "GroupKFold(n_splits=4) within train conversations; tune L2 C",
+          "C_grid": [
+            0.01,
+            0.1,
+            1.0,
+            10.0,
+            100.0
+          ],
+          "probe": "L2 LogisticRegression(class_weight=balanced) on V-JEPA reprobe features",
+          "baselines": [
+            "majority_class",
+            "lowlevel_reprobe",
+            "shuffled"
+          ],
           "metric_primary": "balanced_accuracy",
           "metric_secondary": "macro_f1",
           "ci_method": "Student-t, df=n_seeds-1"
         },
         "kill_criterion": {
+          "description": "Same locked form as T2_probe (registered before any probe run).",
+          "cond1": "V-JEPA probe balanced-acc beats strongest of {majority, lowlevel} by \u226510 pts AND the 95% CIs are non-overlapping (across \u22655 seeds)",
+          "cond2": "shuffled control within chance \u00b1 0.05",
           "delta_threshold_pts": 10.0,
-          "requirement": "V-JEPA probe balanced-acc beats strongest of {majority, lowlevel} by >=10 pts with non-overlapping 95% CIs across >=5 seeds AND shuffled at chance",
           "shuffled_chance_tolerance": 0.05,
           "verdict_logic": {
-            "P_fails": "pipeline/pooling broken — fix before conclusion",
-            "P_pass_S_pass": "premise SURVIVES — Phase 0 graduates (caveat: facial affect not readable off this backbone)",
-            "P_pass_S_fail": "genuine premise concern — STOP/reassess backbone"
+            "P_fails": "pipeline/pooling broken \u2192 fix before any conclusion",
+            "P_pass_S_pass": "premise SURVIVES \u2192 Phase 0 graduates (with caveat on facial affect)",
+            "P_pass_S_fail": "genuine premise concern \u2192 STOP/reassess backbone"
           }
         },
-        "target_derivation_script": "experiments/phase0/t2b_derive_targets.py",
-        "extraction_kernels": {
-          "diagnostic": "kaggle/kernels/reprobe_gpu_diag",
-          "full_extraction": "kaggle/kernels/reprobe_extract"
-        }
-      }
+        "n_windows": 959,
+        "n_conversations": 19,
+        "annotation_shape_info": {
+          "smplh:body_pose": {
+            "shape": [
+              64,
+              21,
+              3
+            ],
+            "dtype": "float32",
+            "min": -1.420729637145996,
+            "max": 1.3453574180603027
+          },
+          "movement:gaze_encodings": {
+            "shape": [
+              64,
+              2
+            ],
+            "dtype": "float32",
+            "min": -0.48161378502845764,
+            "max": 0.7309697866439819
+          },
+          "movement:head_encodings": {
+            "shape": [
+              64,
+              3
+            ],
+            "dtype": "float32",
+            "min": -10.183780670166016,
+            "max": 2.8529856204986572
+          },
+          "movement:emotion_scores": {
+            "shape": [
+              64,
+              8
+            ],
+            "dtype": "float32",
+            "min": -3.763106346130371,
+            "max": 5.646555423736572
+          }
+        },
+        "derived_meta": {
+          "P": {
+            "source_key": "smplh:body_pose",
+            "feature": "window_mean_body_pose L2",
+            "median_threshold": 3.2644989490509033,
+            "n_valid": 959,
+            "n_invalid": 0,
+            "class_counts": {
+              "0": 479,
+              "1": 480
+            },
+            "shape_info": {
+              "shape": [
+                64,
+                21,
+                3
+              ],
+              "dtype": "float32",
+              "min": -1.420729637145996,
+              "max": 1.3453574180603027
+            }
+          },
+          "S": {
+            "source_key": "movement:gaze_encodings",
+            "feature": "window_mean_gaze_enc PCA(n=1) PC1 score",
+            "median_threshold_pc1": 0.006779089570045471,
+            "enc_dim": 2,
+            "pca_explained_variance_ratio": 0.8741187453269958,
+            "n_valid": 959,
+            "n_invalid": 0,
+            "class_counts": {
+              "0": 479,
+              "1": 480
+            },
+            "shape_info": {
+              "shape": [
+                64,
+                2
+              ],
+              "dtype": "float32",
+              "min": -0.48161378502845764,
+              "max": 0.7309697866439819
+            }
+          },
+          "E": {
+            "source_key": "movement:emotion_scores",
+            "feature": "argmax(mean(emotion_scores[start:end], axis=0))",
+            "n_valid": 959,
+            "n_invalid": 0,
+            "class_counts": {
+              "0": 150,
+              "1": 55,
+              "2": 150,
+              "3": 55,
+              "4": 150,
+              "5": 150,
+              "6": 150,
+              "7": 99
+            },
+            "note": "DIAGNOSTIC ONLY \u2014 T2_probe FAIL verdict stands regardless."
+          }
+        },
+        "feature_repo": "ankitpani/gswm-seamless-vjepa-feats",
+        "experiment": "phase0-reprobe-structured",
+        "output_dir": "/home/ankitpani/projects/grounded-social-world-model/experiments/phase0/reprobe_targets"
+      },
+      "verdict": "PENDING",
+      "note": "Targets pre-registered and committed before any probe run. Session B (Part 3) runs the probe and computes conditions. Architect renders the verdict."
     }
   }
 }
