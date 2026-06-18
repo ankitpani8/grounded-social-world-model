@@ -11,7 +11,7 @@ Pipeline
 4. For each kept window: pool the encoder's ``last_hidden_state`` according to
    ``cfg.pooling_mode``:
      - ``"mean"`` (T1/default): global mean over all tokens → (1024,)
-     - ``"structured_7168"`` (reprobe): compact structure-preserving → (7168,)
+     - ``"structured_13312"`` (reprobe): compact structure-preserving → (13312,)
        See ``_STRUCTURED_POOLING_SPEC`` for the exact scheme.
 5. Every ``shard_size`` windows, flush a ``part_NNNN.npz`` to
    ``features/<experiment>/`` on the HF feature repo + ``/kaggle/working``.
@@ -115,8 +115,8 @@ class ExtractConfig:
     seed: int = 0
 
     # Pooling strategy applied to last_hidden_state.
-    # "mean"            — original T1 global mean → (1024,) [default; backward-compat]
-    # "structured_7168" — reprobe compact structured pooling → (7168,)
+    # "mean"             — original T1 global mean → (1024,) [default; backward-compat]
+    # "structured_13312" — reprobe structure-preserving pooling → (13312,)
     pooling_mode: str = "mean"
 
     # Test hook: when True, skip model load + HF push; use random features.
@@ -186,26 +186,28 @@ def _extract_one(model, processor, window_frames: np.ndarray) -> np.ndarray:
 #
 # Model: facebook/vjepa2-vitl-fpc64-256
 #   last_hidden_state: (1, N_tok, 1024)
-#   N_tok = T_tok × H_tok × W_tok = 32 × 16 × 16 = 8192
+#   N_tok = T_tok × H_tok × W_tok = 32 × 16 × 16 = 8192  (or 8193 with CLS)
 #     T_tok = 64 frames / tube_size=2 = 32
 #     H_tok = 256 / patch_size=16 = 16
 #     W_tok = 256 / patch_size=16 = 16
-#   (CLS token prepended → N_tok=8193; handled by stripping first token)
+#   Token ordering assumed: C-order (T, H, W) — verified empirically by
+#   reprobe_gpu_diag spatial-autocorrelation check before any full extraction.
 #
-# Proposal (pre-registered in provenance.json::T2b_social_probe.pre_registration):
-#   Component               Dims  Rationale
-#   global_mean             1024  Background signal; replicates T1 mean
-#   global_max              1024  Peak activation; captures rare-event tokens
-#   spatial_2x2_tmean       4096  2×2 quadrant avg (TL/TR/BL/BR), mean over T;
-#                                 preserves coarse spatial location for
-#                                 gaze/gesture/posture which are region-localised
-#   temporal_std            1024  Std of spatial-mean time series over T;
-#                                 captures motion dynamics stripped of static bias
-#   ─────────────────────────────────────────────────────────────
-#   Total                   7168  < 8–10 K target; no full token grid stored
+# Approved layout (architect sign-off on 2026-06-18):
+#   Component                 Dims  Rationale
+#   global_mean               1024  Background signal; replicates T1 mean
+#   global_max                1024  Peak activation
+#   spatial_3x3_tmean         9216  3×3 cell avg (adaptive_avg_pool2d 16→3),
+#                                   mean over T; coarse spatial locality for
+#                                   gaze/gesture/posture (3×3 covers ~85×85 px)
+#   temporal_std              1024  Std of spatial-mean time series; static bias removed
+#   temporal_max_abs_diff     1024  mean_t|spatial_mean[t]−spatial_mean[t−1]|;
+#                                   mean absolute frame-to-frame change rate
+#   ─────────────────────────────────────────────────────────────────────
+#   Total                    13312
 
 _STRUCTURED_POOLING_SPEC: dict = {
-    "name": "structured_7168",
+    "name": "structured_13312",
     "model": "facebook/vjepa2-vitl-fpc64-256",
     "last_hidden_state_shape_expected": [1, 8192, 1024],
     "T_tok": 32,   # 64 frames / tube_size=2
@@ -215,33 +217,84 @@ _STRUCTURED_POOLING_SPEC: dict = {
     "components": {
         "global_mean": 1024,
         "global_max": 1024,
-        "spatial_2x2_temporal_mean": 4096,
+        "spatial_3x3_temporal_mean": 9216,   # 3*3*1024
         "temporal_std": 1024,
+        "temporal_max_abs_diff": 1024,       # mean |spatial_mean[t]-spatial_mean[t-1]|
     },
-    "total_dims": 7168,
+    "total_dims": 13312,   # 1024+1024+9216+1024+1024
+    "layout": [
+        {"name": "global_mean",           "slice": [0, 1024]},
+        {"name": "global_max",            "slice": [1024, 2048]},
+        {"name": "spatial_3x3_tmean",     "slice": [2048, 11264]},
+        {"name": "temporal_std",          "slice": [11264, 12288]},
+        {"name": "temporal_max_abs_diff", "slice": [12288, 13312]},
+    ],
     "description": (
         "global_mean(1024) + global_max(1024) "
-        "+ spatial_2x2_tmean(4096: reshape→(T=32,H=16,W=16,D=1024), "
-        "view(T,2,8,2,8,D).mean((2,4))→(T,2,2,D), mean(T)→(4096,)) "
-        "+ temporal_std(1024: grid.mean((H,W))→(T,D), std(T)→(1024,))"
+        "+ spatial_3x3_tmean(9216: reshape→(T=32,H=16,W=16,D=1024), "
+        "adaptive_avg_pool2d(16→3)→(T,D,3,3), mean(T)→(D,3,3), "
+        "permute(1,2,0).reshape→(9*D=9216,)) "
+        "+ temporal_std(1024: grid.mean(H,W)→(T,D), std(T)) "
+        "+ temporal_max_abs_diff(1024: mean_t|spatial_mean[t]-spatial_mean[t-1]|)"
     ),
 }
 
 
-def _extract_one_structured(model, processor, window_frames: np.ndarray) -> np.ndarray:
-    """Run V-JEPA + structure-preserving compact pooling → (7168,) fp32.
+def _pool_structured(lhs: "torch.Tensor") -> np.ndarray:
+    """Pool (N_base=8192, D=1024) last_hidden_state → (13312,) fp32.
 
-    See ``_STRUCTURED_POOLING_SPEC`` for the exact scheme and token-grid
-    assumptions. The diagnostic kernel (reprobe_gpu_diag) must pass before
-    running the full extraction with this pooling.
+    ``lhs`` must already have the CLS token stripped.
+    Matches ``_STRUCTURED_POOLING_SPEC`` exactly.
+    Exported so the diagnostic kernel can reuse a cached forward pass.
+    """
+    import torch
+    import torch.nn.functional as F
+
+    spec = _STRUCTURED_POOLING_SPEC
+    T_tok = spec["T_tok"]   # 32
+    H_tok = spec["H_tok"]   # 16
+    W_tok = spec["W_tok"]   # 16
+    D = lhs.shape[1]        # 1024
+
+    # 1. Global mean + max
+    global_mean = lhs.mean(dim=0)               # (D,)
+    global_max  = lhs.max(dim=0).values         # (D,)
+
+    # 2. Spatial 3×3 grid, mean over temporal
+    grid = lhs.view(T_tok, H_tok, W_tok, D)     # (T, H, W, D)
+    # Permute → (T, D, H, W), flatten T*D into batch dim for adaptive pool
+    grid_tdhw = grid.permute(0, 3, 1, 2).reshape(T_tok * D, 1, H_tok, W_tok)
+    pooled_33 = F.adaptive_avg_pool2d(grid_tdhw, output_size=(3, 3))  # (T*D, 1, 3, 3)
+    pooled_33 = pooled_33.view(T_tok, D, 3, 3)  # (T, D, 3, 3)
+    # Mean over T → (D, 3, 3); layout order: iterate rows then cols within each D dim
+    spatial_3x3 = pooled_33.mean(dim=0).permute(1, 2, 0).reshape(-1)  # (9*D=9216,)
+
+    # 3. Temporal std on the spatially-averaged (T, D) series
+    spatial_mean_t = grid.mean(dim=(1, 2))      # (T, D)
+    temporal_std = spatial_mean_t.std(dim=0)    # (D,)
+    temporal_std = torch.nan_to_num(temporal_std, nan=0.0)
+
+    # 4. Temporal mean absolute difference on the same (T, D) series
+    # mean_t |spatial_mean[t] − spatial_mean[t−1]|
+    abs_diffs = (spatial_mean_t[1:] - spatial_mean_t[:-1]).abs()  # (T-1, D)
+    temporal_mad = abs_diffs.mean(dim=0)        # (D,)
+
+    feat = torch.cat([global_mean, global_max, spatial_3x3, temporal_std, temporal_mad])
+    assert feat.shape[0] == spec["total_dims"], \
+        f"structured pooling output {feat.shape[0]} != {spec['total_dims']}"
+    return feat.numpy()
+
+
+def _extract_one_structured(model, processor, window_frames: np.ndarray) -> np.ndarray:
+    """Run V-JEPA forward pass + ``_pool_structured`` → (13312,) fp32.
+
+    The diagnostic kernel (reprobe_gpu_diag) must pass all three assertions
+    before this is used in the full extraction.
     """
     import torch
 
     spec = _STRUCTURED_POOLING_SPEC
-    T_tok = spec["T_tok"]
-    H_tok = spec["H_tok"]
-    W_tok = spec["W_tok"]
-    expected_base = T_tok * H_tok * W_tok
+    expected_base = spec["T_tok"] * spec["H_tok"] * spec["W_tok"]
 
     inputs = _process_video_inputs(processor, window_frames)
     device = next(model.parameters()).device
@@ -249,42 +302,20 @@ def _extract_one_structured(model, processor, window_frames: np.ndarray) -> np.n
     with torch.no_grad():
         outputs = model(**inputs)
 
-    # (1, N_tok, D) → (N_tok, D) on CPU fp32
-    lhs = outputs.last_hidden_state.squeeze(0).float().cpu()
-    N_tok, D = lhs.shape
+    lhs = outputs.last_hidden_state.squeeze(0).float().cpu()  # (N_tok, D)
+    N_tok = lhs.shape[0]
 
-    # Handle optional leading CLS token
     if N_tok == expected_base + 1:
-        lhs = lhs[1:]
-        N_tok = expected_base
-    if N_tok != expected_base:
+        lhs = lhs[1:]   # strip CLS
+    elif N_tok != expected_base:
         raise ValueError(
             f"last_hidden_state N_tok={N_tok}, expected {expected_base} "
-            f"(T={T_tok}×H={H_tok}×W={W_tok}) or {expected_base+1} with CLS. "
+            f"(T={spec['T_tok']}×H={spec['H_tok']}×W={spec['W_tok']}) "
+            f"or {expected_base + 1} with CLS. "
             f"Re-check tube_size/patch_size; update _STRUCTURED_POOLING_SPEC."
         )
 
-    # 1. Global mean and max over all tokens
-    global_mean = lhs.mean(dim=0)                # (D,)
-    global_max  = lhs.max(dim=0).values          # (D,)
-
-    # 2. Spatial 2×2 quadrant pool, mean over temporal
-    # Reshape to (T, H, W, D), split H→(2, H//2) and W→(2, W//2),
-    # mean over the 8×8 intra-quadrant dims, then mean over T.
-    grid = lhs.view(T_tok, H_tok, W_tok, D)
-    # (T, 2, 8, 2, 8, D) — dim-1=quadrant-row, dim-2=patch-row-in-quad, etc.
-    grid_q = grid.view(T_tok, 2, H_tok // 2, 2, W_tok // 2, D)
-    quad = grid_q.mean(dim=(2, 4))               # (T, 2, 2, D)
-    spatial_2x2 = quad.mean(dim=0).reshape(-1)   # (4096,)
-
-    # 3. Temporal std of spatial-mean time series
-    spatial_mean_t = grid.mean(dim=(1, 2))       # (T, D)
-    temporal_std = spatial_mean_t.std(dim=0)     # (D,)
-    temporal_std = torch.nan_to_num(temporal_std, nan=0.0)
-
-    feat = torch.cat([global_mean, global_max, spatial_2x2, temporal_std])
-    assert feat.shape[0] == spec["total_dims"], feat.shape
-    return feat.numpy()
+    return _pool_structured(lhs)
 
 
 # ── Resume ───────────────────────────────────────────────────────────────────
@@ -664,10 +695,10 @@ def run_extraction(cfg: ExtractConfig) -> dict[str, Any]:
                 try:
                     if cfg.dry_run or model is None:
                         _dim = (_STRUCTURED_POOLING_SPEC["total_dims"]
-                                if cfg.pooling_mode == "structured_7168"
+                                if cfg.pooling_mode == "structured_13312"
                                 else 1024)
                         feat = rng.standard_normal(_dim).astype(np.float32)
-                    elif cfg.pooling_mode == "structured_7168":
+                    elif cfg.pooling_mode == "structured_13312":
                         feat = _extract_one_structured(model, processor, window_arr)
                     else:
                         feat = _extract_one(model, processor, window_arr)
@@ -783,14 +814,14 @@ def run_extraction(cfg: ExtractConfig) -> dict[str, Any]:
         },
         "pooling": (
             _STRUCTURED_POOLING_SPEC["description"]
-            if cfg.pooling_mode == "structured_7168"
+            if cfg.pooling_mode == "structured_13312"
             else "mean over the (patch × temporal) token axis of "
                  "encoder.last_hidden_state → (D,)"
         ),
         "pooling_mode": cfg.pooling_mode,
         "pooling_spec": (
             _STRUCTURED_POOLING_SPEC
-            if cfg.pooling_mode == "structured_7168"
+            if cfg.pooling_mode == "structured_13312"
             else None
         ),
         "feature_dim": (int(features.shape[1]) if features.ndim == 2 and features.size else None),

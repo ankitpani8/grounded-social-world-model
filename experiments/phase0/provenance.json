@@ -1075,10 +1075,22 @@
       "verdict": "PENDING",
       "experiment": "phase0-reprobe-structured",
       "feature_repo": "ankitpani/gswm-seamless-vjepa-feats",
-      "pooling_mode": "structured_7168",
+      "pooling_mode": "structured_13312",
       "note": "New pre-registered experiment. T2_probe FAIL verdict stands regardless of this outcome.",
       "pre_registration": {
         "registered_utc": "2026-06-18",
+        "pooling_spec": {
+          "name": "structured_13312",
+          "components": {"global_mean": 1024, "global_max": 1024, "spatial_3x3_temporal_mean": 9216, "temporal_std": 1024, "temporal_max_abs_diff": 1024},
+          "total_dims": 13312,
+          "layout": [
+            {"name": "global_mean",           "slice": [0, 1024]},
+            {"name": "global_max",            "slice": [1024, 2048]},
+            {"name": "spatial_3x3_tmean",     "slice": [2048, 11264]},
+            {"name": "temporal_std",          "slice": [11264, 12288]},
+            {"name": "temporal_max_abs_diff", "slice": [12288, 13312]}
+          ]
+        },
         "targets": {
           "P": {
             "name": "body_motion_class",

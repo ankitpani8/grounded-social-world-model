@@ -1,8 +1,8 @@
 """Phase 0 reprobe — structured-pooling V-JEPA 2 feature extraction.
 
 Key changes vs T1:
-  - pooling_mode="structured_7168": structure-preserving 7168-dim features
-    (global_mean + global_max + spatial_2x2_tmean + temporal_std).
+  - pooling_mode="structured_13312": structure-preserving 13312-dim features
+    (global_mean + global_max + spatial_3x3_tmean + temporal_std + temporal_max_abs_diff).
   - experiment="phase0-reprobe-structured": new HF dir; T1 features untouched.
   - target_per_class=150, probe_chunks=3: scans more shards → ~80–100 convs.
   - All other hardening (T4 pin, watchdog, resume, dual-write) carried forward.
@@ -232,7 +232,7 @@ cfg = ExtractConfig(
     dataset_prefix="improvised/dev/",
 
     # Structured pooling: the key change vs T1.
-    pooling_mode="structured_7168",
+    pooling_mode="structured_13312",
 
     # More conversations: target 150/class → 1200 total; scan 3 chunks × 20
     # shards = up to 60 shard paths.  With ~4–5 sessions/shard this yields
