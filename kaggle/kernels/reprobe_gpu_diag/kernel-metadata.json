@@ -1,5 +1,5 @@
 {
-  "id": "ankitpani/gswm-phase0-reprobe-gpu-diag",
+  "id": "ankitpani/gswm-phase0-reprobe-gpu-diagnostic",
   "title": "GSWM Phase0 Reprobe GPU Diagnostic",
   "code_file": "kernel.py",
   "language": "python",
