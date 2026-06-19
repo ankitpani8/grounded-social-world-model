@@ -27,4 +27,14 @@ Falsification-first build. **`plan.md` is the source of truth** — read §0–�
 ```
 
 ## Status
-Phase 0 (kill-test): not started. **Do not build Phase N+1 until Phase N's kill-criterion passes.**
+
+| Phase | Task | Status |
+|---|---|---|
+| Phase 0 | T0 access check | PASS |
+| Phase 0 | T1 V-JEPA extract (400 windows, 20 convs, emotion-labelled) | COMPLETE |
+| Phase 0 | T2 emotion probe (linear, 5 seeds, group-split) | **FAILED** (recorded — permanent) |
+| Phase 0 | Discriminating re-probe (structured pooling, ~100 convs, pose+gaze targets) | IN PROGRESS |
+| Phase 1+ | — | Blocked until Phase 0 graduates |
+
+See `experiments/phase0/FINDINGS.md` for the emotion FAIL diagnosis and re-probe rationale.  
+**Do not build Phase N+1 until Phase N's kill-criterion passes.**

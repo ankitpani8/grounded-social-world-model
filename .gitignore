@@ -35,6 +35,9 @@ data/processed/
 features/
 checkpoints/
 
+# --- Kaggle kernel pull artifacts (canonical provenance lives in experiments/) ---
+kaggle/experiments/
+
 # --- Heavy run artifacts (KEEP provenance.json + configs, drop the bulk) ---
 experiments/**/*.pt
 experiments/**/*.ckpt

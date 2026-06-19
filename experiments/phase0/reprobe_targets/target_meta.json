@@ -1,0 +1,192 @@
+{
+  "pre_registration_utc": "2026-06-18T23:29:45.368105",
+  "targets": {
+    "P": {
+      "name": "body_motion_class",
+      "source_key": "smplh:body_pose",
+      "description": "Body joint configuration class: median split on the per-window L2 norm of the mean body_pose vector (mean over T within window, then L2 over the flattened joint dims from shape (T,21,3)\u2192(T,63)). Median computed across all reprobe windows; windows above median form class 1 (extended/active configuration), below form class 0. Rationale: measures RESTING JOINT CONFIGURATION across the window, NOT temporal motion flux. Low-level temporal features (frame diffs, optical flow) capture motion amplitude but not joint configuration; V-JEPA's spatial grid can encode limb positions directly. Positive-control interpretation: V-JEPA must beat the low-level baseline. If low-level alone scores high on P, that would indicate the split is confounded with global motion energy (extended poses correlate with gesturing) and P's role as a structural positive control would be weakened \u2014 we would note this in results.",
+      "derivation": "binary: window_mean_body_pose_L2 >= dataset_median \u2192 1 else 0",
+      "n_classes": 2
+    },
+    "S": {
+      "name": "gaze_lateral_class",
+      "source_key": "movement:gaze_encodings",
+      "source_key_fallback": "movement:head_encodings",
+      "description": "Lateral gaze direction: binary classification on the per-window mean of gaze_encodings[:, 0] \u2014 the horizontal (lateral) component of the 2D gaze encoding. Threshold: 0.0 (fixed geometric origin of the horizontal axis). Class 1: mean_gaze_horizontal > 0  (rightward gaze deflection). Class 0: mean_gaze_horizontal \u2264 0  (leftward or neutral gaze). Rationale: in a face-to-face dyadic setup one lateral direction consistently corresponds to the partner's face location; horizontal gaze component > 0 is a geometrically motivated, non-data-driven proxy for 'attending toward partner'. Unlike a median split this threshold is fixed, so the class balance depends on the actual distribution of gaze in the dataset and is NOT guaranteed to be 50/50. The split is expected to be harder for low-level (spatially averaged RGB stats) than for V-JEPA's 3\u00d73 spatial grid, which spans the upper-face/eye region and can encode lateral gaze.",
+      "derivation": "binary: window_mean(gaze_encodings[:, 0]) > 0.0 \u2192 1 else 0 (fixed threshold at the geometric zero of horizontal gaze)",
+      "n_classes": 2
+    },
+    "E": {
+      "name": "emotion_reprobe",
+      "source_key": "movement:emotion_scores",
+      "description": "8-class emotion label (identical to T1/T2) on the NEW reprobe windows: argmax(mean(emotion_scores[start:end])).  Diagnostic only \u2014 the T2_probe FAIL verdict stands regardless.",
+      "derivation": "argmax(mean(movement:emotion_scores[start:end], axis=0))",
+      "n_classes": 8
+    }
+  },
+  "protocol": {
+    "split": "GroupShuffleSplit on conversation_ids (same as T2_probe)",
+    "n_seeds": 5,
+    "test_fraction": 0.2,
+    "inner_cv": "GroupKFold(n_splits=4) within train conversations; tune L2 C",
+    "C_grid": [
+      0.01,
+      0.1,
+      1.0,
+      10.0,
+      100.0
+    ],
+    "probe": "L2 LogisticRegression(class_weight=balanced) on V-JEPA reprobe features",
+    "baselines": [
+      "majority_class",
+      "lowlevel_reprobe",
+      "shuffled"
+    ],
+    "metric_primary": "balanced_accuracy",
+    "metric_secondary": "macro_f1",
+    "ci_method": "Student-t, df=n_seeds-1"
+  },
+  "kill_criterion": {
+    "description": "Same locked form as T2_probe (registered before any probe run).",
+    "cond1": "V-JEPA probe balanced-acc beats strongest of {majority, lowlevel} by \u226510 pts AND the 95% CIs are non-overlapping (across \u22655 seeds)",
+    "cond2": "shuffled control within chance \u00b1 0.05",
+    "delta_threshold_pts": 10.0,
+    "shuffled_chance_tolerance": 0.05,
+    "verdict_logic": {
+      "P_fails": "pipeline/pooling broken \u2192 fix before any conclusion",
+      "P_pass_S_pass": "premise SURVIVES \u2192 Phase 0 graduates (with caveat on facial affect)",
+      "P_pass_S_fail": "genuine premise concern \u2192 STOP/reassess backbone"
+    }
+  },
+  "n_windows_before_filter": 1714,
+  "n_windows_after_filter": 1714,
+  "n_windows_dropped": 0,
+  "n_conversations_before_filter": 92,
+  "n_conversations_after_filter": 92,
+  "annotation_shape_info": {
+    "smplh:body_pose": {
+      "shape": [
+        64,
+        21,
+        3
+      ],
+      "dtype": "float32",
+      "min": -1.420729637145996,
+      "max": 1.3453574180603027
+    },
+    "movement:gaze_encodings": {
+      "shape": [
+        64,
+        2
+      ],
+      "dtype": "float32",
+      "min": -0.48161378502845764,
+      "max": 0.7309697866439819
+    },
+    "movement:head_encodings": {
+      "shape": [
+        64,
+        3
+      ],
+      "dtype": "float32",
+      "min": -10.183780670166016,
+      "max": 2.8529856204986572
+    },
+    "movement:emotion_scores": {
+      "shape": [
+        64,
+        8
+      ],
+      "dtype": "float32",
+      "min": -3.763106346130371,
+      "max": 5.646555423736572
+    }
+  },
+  "derived_meta": {
+    "P": {
+      "source_key": "smplh:body_pose",
+      "feature": "window_mean_body_pose L2",
+      "median_threshold": 3.255636692047119,
+      "n_valid": 1714,
+      "n_invalid": 0,
+      "class_counts": {
+        "0": 857,
+        "1": 857
+      },
+      "shape_info": {
+        "shape": [
+          64,
+          21,
+          3
+        ],
+        "dtype": "float32",
+        "min": -1.420729637145996,
+        "max": 1.3453574180603027
+      }
+    },
+    "S": {
+      "source_key": "movement:gaze_encodings",
+      "feature": "window_mean(gaze_encodings[:, 0]) \u2014 horizontal gaze component",
+      "threshold": 0.0,
+      "threshold_type": "fixed_geometric_zero",
+      "semantics": {
+        "class_1": "rightward horizontal gaze (mean > 0)",
+        "class_0": "leftward or neutral horizontal gaze (mean <= 0)"
+      },
+      "enc_dim": 2,
+      "frac_rightward": 0.6534422403733956,
+      "n_valid": 1714,
+      "n_invalid": 0,
+      "class_counts": {
+        "0": 594,
+        "1": 1120
+      },
+      "shape_info": {
+        "shape": [
+          64,
+          2
+        ],
+        "dtype": "float32",
+        "min": -0.48161378502845764,
+        "max": 0.7309697866439819
+      }
+    },
+    "E": {
+      "source_key": "movement:emotion_scores",
+      "feature": "argmax(mean(emotion_scores[start:end], axis=0))",
+      "n_valid": 1714,
+      "n_invalid": 0,
+      "class_counts": {
+        "0": 283,
+        "1": 87,
+        "2": 173,
+        "3": 62,
+        "4": 415,
+        "5": 312,
+        "6": 243,
+        "7": 139
+      },
+      "note": "DIAGNOSTIC ONLY \u2014 T2_probe FAIL verdict stands regardless."
+    }
+  },
+  "filter_note": "Dropped 0/1714 windows (P=-1 OR S=-1): sessions whose shards were unreachable during annotation streaming. P before={'0': 857, '1': 857} after={'0': 857, '1': 857} skewed=False. S before={'0': 594, '1': 1120} after={'0': 594, '1': 1120} skewed=True.",
+  "post_filter_stats": {
+    "P_class_counts": {
+      "0": 857,
+      "1": 857
+    },
+    "S_class_counts": {
+      "0": 594,
+      "1": 1120
+    },
+    "windows_per_conv": {
+      "min": 10,
+      "max": 125,
+      "mean": 18.63,
+      "median": 10
+    }
+  },
+  "feature_repo": "ankitpani/gswm-seamless-vjepa-feats",
+  "experiment": "phase0-reprobe-structured",
+  "output_dir": "/home/ankitpani/projects/grounded-social-world-model/experiments/phase0/reprobe_targets"
+}

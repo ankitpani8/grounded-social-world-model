@@ -1,0 +1,1381 @@
+{
+  "phase": "phase0",
+  "tasks": {
+    "T0_access_check": {
+      "task": "T0_access_check",
+      "phase": 0,
+      "dataset_id": "facebook/seamless-interaction",
+      "shard_tested": "improvised/dev/0000/0000.tar",
+      "utc": "2026-06-16T15:34:30.679012",
+      "env": "kaggle",
+      "hf_token_present": true,
+      "wandb_token_present": true,
+      "shard_url": "https://huggingface.co/datasets/facebook/seamless-interaction/resolve/main/improvised/dev/0000/0000.tar",
+      "hub_head_status": 200,
+      "sample_keys": [
+        "__key__",
+        "__url__",
+        "json",
+        "mp4",
+        "npz",
+        "wav"
+      ],
+      "mp4_present": true,
+      "mp4_size_bytes": 35373757,
+      "npz_keys": [
+        "boxes_and_keypoints:box",
+        "boxes_and_keypoints:is_valid_box",
+        "boxes_and_keypoints:keypoints",
+        "movement:EmotionArousalToken",
+        "movement:EmotionValenceToken",
+        "movement:FAUToken",
+        "movement:FAUValue",
+        "movement:alignment_head_rotation",
+        "movement:alignment_translation",
+        "movement:emotion_arousal",
+        "movement:emotion_scores",
+        "movement:emotion_valence",
+        "movement:expression",
+        "movement:frame_latent",
+        "movement:gaze_encodings",
+        "movement:head_encodings",
+        "movement:hypernet_features",
+        "movement:is_valid",
+        "smplh:body_pose",
+        "smplh:global_orient",
+        "smplh:is_valid",
+        "smplh:left_hand_pose",
+        "smplh:right_hand_pose",
+        "smplh:translation"
+      ],
+      "emotion_keys_present": true,
+      "emotion_scores_shape": [
+        4980,
+        8
+      ],
+      "emotion_scores_dtype": "float32",
+      "access_check": "PASS",
+      "wandb_check": "PASS",
+      "wandb_run_id": "r69s95oa",
+      "wandb_run_url": "https://wandb.ai/ankitpani-esade/gswm/runs/r69s95oa",
+      "hf_storage_check": "PASS",
+      "hf_feature_repo": "ankitpani/gswm-seamless-vjepa-feats",
+      "verdict": "PASS"
+    },
+    "T1_vjepa_extract": {
+      "task": "T1_vjepa_extract",
+      "phase": "phase0",
+      "status": "DONE",
+      "verdict": "T1_COMPLETE",
+      "balanced": true,
+      "experiment": "phase0-t1-vjepa-ext",
+      "model_id": "facebook/vjepa2-vitl-fpc64-256",
+      "model_dtype": "float16",
+      "model_frozen": true,
+      "dataset_id": "facebook/seamless-interaction",
+      "dataset_prefix": "improvised/dev/",
+      "windowing": {
+        "frames_per_window": 64,
+        "stride_between_window_starts": 64,
+        "frame_subsampling": "none \u2014 contiguous source frames at native fps",
+        "min_valid_frac": 0.5,
+        "video_decode_max_short_side": 320
+      },
+      "pooling": "mean over the (patch \u00d7 temporal) token axis of encoder.last_hidden_state \u2192 (D,)",
+      "feature_dim": 1024,
+      "n_classes": 8,
+      "target_per_class": 50,
+      "n_windows": 400,
+      "class_distribution": [
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50
+      ],
+      "class_distribution_by_class_idx": {
+        "0": 50,
+        "1": 50,
+        "2": 50,
+        "3": 50,
+        "4": 50,
+        "5": 50,
+        "6": 50,
+        "7": 50
+      },
+      "sessions_scanned": 50,
+      "windows_scanned": 3012,
+      "windows_kept": 400,
+      "n_distinct_participants": 20,
+      "n_distinct_conversations": 20,
+      "termination_cause": "balanced_target_reached",
+      "caps": {
+        "max_sessions_scan": 200,
+        "max_windows_scanned": 8000,
+        "wall_clock_budget_seconds": 2700.0
+      },
+      "wall_clock_elapsed_seconds": 1435.3,
+      "wall_clock_elapsed_minutes": 23.9,
+      "extract_seconds_total": 712.5,
+      "throughput_seconds_per_window": 1.781,
+      "dataset_shards_consumed": [
+        "improvised/dev/0000/0000.tar",
+        "improvised/dev/0000/0001.tar",
+        "improvised/dev/0000/0002.tar",
+        "improvised/dev/0000/0003.tar",
+        "improvised/dev/0000/0004.tar",
+        "improvised/dev/0000/0005.tar",
+        "improvised/dev/0000/0006.tar",
+        "improvised/dev/0000/0007.tar",
+        "improvised/dev/0000/0008.tar",
+        "improvised/dev/0000/0009.tar",
+        "improvised/dev/0000/0010.tar"
+      ],
+      "shards_uploaded_through": 8,
+      "feature_repo": "ankitpani/gswm-seamless-vjepa-feats",
+      "consolidated_artifacts": [
+        "features/phase0-t1-vjepa-ext/consolidated/features.npy",
+        "features/phase0-t1-vjepa-ext/consolidated/labels.npy",
+        "features/phase0-t1-vjepa-ext/consolidated/group_ids.npy",
+        "features/phase0-t1-vjepa-ext/consolidated/conversation_ids.npy",
+        "features/phase0-t1-vjepa-ext/consolidated/window_starts.npy",
+        "features/phase0-t1-vjepa-ext/consolidated/meta.json"
+      ],
+      "consolidated_artifacts_verified_on_hf": true,
+      "shards_on_hf_count": 8,
+      "conversation_id_source": "derive_conversation_id(__key__) \u2014 strips trailing _P<digits>[A-Z]?; use this for T2's grouped train/test split to avoid cross-participant leakage of dyadic conversations",
+      "gpu": "Tesla T4 (sm_75) \u2014 pinned via machine_shape",
+      "preflight_diagnostic": "kaggle/kernels/t1_gpu_diag \u2014 v5 PASS, model_load 4.1s, fwd_warm 1.394s, feature_L2 82.24",
+      "wandb": {
+        "run_id": "2olefyqt",
+        "run_url": "https://wandb.ai/ankitpani-esade/gswm/runs/2olefyqt",
+        "run_name": "phase0-T1-c8e975e-0",
+        "project": "ankitpani-esade/gswm"
+      },
+      "kernel": {
+        "slug": "ankitpani/gswm-phase0-t1-v-jepa-extract",
+        "kernel_version": 5,
+        "commit_sha": "c8e975e",
+        "cli_used": "kaggle-cli v2.2.0 (machine_shape support)"
+      },
+      "kernel_output_local": "kaggle/experiments/20260618_040818_t1-v-jepa-extract/",
+      "utc_kernel": "2026-06-17T22:37:15.411160",
+      "utc_merged": "2026-06-17T22:42:20.633706"
+    },
+    "T1b_reprobe_extract": {
+      "task": "T1b_reprobe_extract",
+      "phase": "phase0",
+      "status": "DONE",
+      "verdict": "T1_PARTIAL",
+      "verdict_note": "Two resumed runs (T1b\u2192run2). Run1: 13 shards, 19 convs, 959 windows (wall_clock_budget). Run2 (breadth, max_windows_per_conversation=10): +4 shards, +73 convs \u2192 92 total convs, 1714 windows (wall_clock_budget). Kaggle exit(0) on run2 because n_distinct_conversations=92 \u2265 80 target.",
+      "experiment": "phase0-reprobe-structured",
+      "model_id": "facebook/vjepa2-vitl-fpc64-256",
+      "model_dtype": "float16",
+      "model_frozen": true,
+      "pooling_mode": "structured_13312",
+      "feature_dim": 13312,
+      "n_windows": 1714,
+      "n_classes": 8,
+      "class_distribution": [
+        283,
+        87,
+        173,
+        62,
+        415,
+        312,
+        243,
+        139
+      ],
+      "target_per_class_run1": 150,
+      "max_windows_per_conversation_run2": 10,
+      "balanced": false,
+      "n_distinct_conversations": 92,
+      "n_distinct_participants": 94,
+      "termination_cause": "wall_clock_budget",
+      "dataset_shards_consumed": [
+        "improvised/dev/0000/0000.tar",
+        "improvised/dev/0000/0001.tar",
+        "improvised/dev/0000/0002.tar",
+        "improvised/dev/0000/0003.tar",
+        "improvised/dev/0000/0004.tar",
+        "improvised/dev/0000/0005.tar",
+        "improvised/dev/0000/0006.tar",
+        "improvised/dev/0000/0007.tar",
+        "improvised/dev/0000/0008.tar",
+        "improvised/dev/0000/0009.tar",
+        "improvised/dev/0000/0010.tar",
+        "improvised/dev/0000/0011.tar",
+        "improvised/dev/0000/0012.tar",
+        "improvised/dev/0000/0013.tar",
+        "improvised/dev/0000/0014.tar",
+        "improvised/dev/0000/0015.tar",
+        "improvised/dev/0000/0016.tar"
+      ],
+      "shards_on_hf_count": 10,
+      "feature_repo": "ankitpani/gswm-seamless-vjepa-feats",
+      "consolidated_artifacts": [
+        "features/phase0-reprobe-structured/consolidated/features.npy",
+        "features/phase0-reprobe-structured/consolidated/labels.npy",
+        "features/phase0-reprobe-structured/consolidated/group_ids.npy",
+        "features/phase0-reprobe-structured/consolidated/conversation_ids.npy",
+        "features/phase0-reprobe-structured/consolidated/window_starts.npy",
+        "features/phase0-reprobe-structured/consolidated/meta.json"
+      ],
+      "consolidated_artifacts_verified_on_hf": true,
+      "preflight_diagnostic": "kaggle/kernels/reprobe_gpu_diag v2 PASS \u2014 N_tok=8192 no-CLS, spatial-autocorr adj=0.942 dist=0.766, feat L2=375.5",
+      "gpu": "Tesla T4 (sm_75) \u2014 pinned via machine_shape=NvidiaTeslaT4",
+      "wandb": [
+        {
+          "run_id": "9e0dam4m",
+          "run_url": "https://wandb.ai/ankitpani-esade/gswm/runs/9e0dam4m",
+          "note": "run1 (959 windows, 19 convs)"
+        },
+        {
+          "run_id": "ac2f6rjt",
+          "run_url": "https://wandb.ai/ankitpani-esade/gswm/runs/ac2f6rjt",
+          "note": "run2 (1714 windows, 92 convs)"
+        }
+      ],
+      "kernel": {
+        "slug": "ankitpani/gswm-phase0-reprobe-structured-extract",
+        "kernel_version_run1": 1,
+        "kernel_version_run2": 2,
+        "commit_sha_run2": "f156e9a"
+      },
+      "kernel_output_local_run2": "kaggle/experiments/20260618_202636_gswm-phase0-reprobe-structured-extract/",
+      "utc_final": "2026-06-18T20:26:36.000000"
+    },
+    "T2_probe": {
+      "task": "T2_probe",
+      "phase": "phase0",
+      "status": "DONE",
+      "verdict": "FAIL",
+      "verdict_note": "kill_criterion cond1 False (V-JEPA bAcc 0.243 vs low-level 0.271, \u0394=-2.79pts, CIs overlapping). Diagnosis: target-mismatch (facial affect vs whole-body model) + pooling-destroyed-locality + underpowered (20 convs, CI half-width 0.25). Verdict rendered 2026-06-18. See experiments/phase0/FINDINGS.md. Discriminating re-probe: tasks.T2b_social_probe (new pre-registered test \u2014 this verdict stands regardless of re-probe outcome).",
+      "experiment": "phase0-t1-vjepa-ext",
+      "feature_repo": "ankitpani/gswm-seamless-vjepa-feats",
+      "feature_artifacts": [
+        "features/phase0-t1-vjepa-ext/consolidated/features.npy",
+        "features/phase0-t1-vjepa-ext/consolidated/labels.npy",
+        "features/phase0-t1-vjepa-ext/consolidated/group_ids.npy",
+        "features/phase0-t1-vjepa-ext/consolidated/conversation_ids.npy",
+        "features/phase0-t1-vjepa-ext/consolidated/window_starts.npy",
+        "features/phase0-t1-vjepa-ext/consolidated/meta.json",
+        "features/phase0-t1-vjepa-ext/consolidated/lowlevel_features.npy",
+        "features/phase0-t1-vjepa-ext/consolidated/lowlevel_meta.json"
+      ],
+      "n_windows": 400,
+      "n_classes": 8,
+      "n_conversations": 20,
+      "vjepa_feature_dim": 1024,
+      "lowlevel_feature_dim": 33,
+      "chance_balanced_acc": 0.125,
+      "class_distribution": [
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50
+      ],
+      "protocol": {
+        "split": "GroupShuffleSplit on conversation_ids (NOT group_ids \u2014 dyadic-leakage-safe)",
+        "n_seeds": 5,
+        "test_conversations": 4,
+        "train_conversations": 16,
+        "inner_cv": "GroupKFold(n_splits=4) over the train conversations; pick L2 C maximising mean balanced acc",
+        "C_grid": [
+          0.01,
+          0.1,
+          1.0,
+          10.0,
+          100.0
+        ],
+        "probe": "L2 LogisticRegression(class_weight='balanced') on V-JEPA features",
+        "baseline_a": "majority class (per-seed, from train)",
+        "baseline_b": "L2 LogisticRegression(class_weight='balanced') on lowlevel features",
+        "baseline_c": "L2 LogisticRegression on V-JEPA features with train labels permuted",
+        "paired": "all four models evaluated on the same test fold per seed",
+        "scaler": "StandardScaler fit per (train fold | inner-train fold)",
+        "metric_primary": "balanced_accuracy",
+        "metric_secondary": "macro_f1",
+        "ci_method": "Student-t, df = n_seeds - 1"
+      },
+      "kill_criterion_thresholds": {
+        "delta_threshold": 10.0,
+        "majority_multiplier": 1.5,
+        "shuffled_chance_tolerance": 0.05
+      },
+      "kill_criterion_conditions": {
+        "cond1_probe_beats_strongest_by_10pts_with_disjoint_CIs": {
+          "value": false,
+          "delta_pts": -2.7852203352203397,
+          "delta_threshold_pts": 10.0,
+          "delta_ok": false,
+          "cis_disjoint": false,
+          "probe_ci": {
+            "mean": 0.2427238872238872,
+            "ci_half_width": 0.20215581831356055,
+            "ci_lo": 0.04056806891032666,
+            "ci_hi": 0.44487970553744777,
+            "n": 5,
+            "std": 0.16281040491308926,
+            "values": [
+              0.15178571428571427,
+              0.1826923076923077,
+              0.380530303030303,
+              0.05555555555555555,
+              0.4430555555555556
+            ]
+          },
+          "strongest_baseline_selection_rule": "argmax(mean balanced_accuracy across seeds) over {majority, lowlevel}",
+          "strongest_baseline_used": "lowlevel",
+          "strongest_baseline_means": {
+            "majority": 0.0,
+            "lowlevel": 0.2705760905760906
+          },
+          "strongest_ci": {
+            "mean": 0.2705760905760906,
+            "ci_half_width": 0.17888742338395205,
+            "ci_lo": 0.09168866719213856,
+            "ci_hi": 0.4494635139600427,
+            "n": 5,
+            "std": 0.14407071771649713,
+            "values": [
+              0.28869047619047616,
+              0.4823717948717949,
+              0.18181818181818182,
+              0.10000000000000002,
+              0.3
+            ]
+          },
+          "per_seed_strongest_baseline_choice": {
+            "majority": 0,
+            "lowlevel": 5
+          }
+        },
+        "cond2_probe_ge_1p5x_majority": {
+          "value": true,
+          "probe_mean": 0.2427238872238872,
+          "majority_mean": 0.0,
+          "threshold": 0.0,
+          "note_trivially_satisfied_if_majority_zero": true
+        },
+        "cond3_shuffled_at_chance": {
+          "value": true,
+          "shuffled_mean": 0.09551587301587301,
+          "shuffled_ci": {
+            "mean": 0.09551587301587301,
+            "ci_half_width": 0.10847894030804801,
+            "ci_lo": -0.012963067292175001,
+            "ci_hi": 0.20399481332392103,
+            "n": 5,
+            "std": 0.08736577726742287,
+            "values": [
+              0.15119047619047618,
+              0.1597222222222222,
+              0.0,
+              0.16666666666666666,
+              0.0
+            ]
+          },
+          "chance": 0.125,
+          "tolerance": 0.05,
+          "within_tolerance": true,
+          "ci_overlaps_chance": true
+        },
+        "all_conditions_true": false
+      },
+      "power_diagnostic": {
+        "purpose": "Whether the data could resolve a 10-point gap. Does NOT replace the pre-registered marginal-CI test in cond1.",
+        "probe_balanced_acc_ci_half_width": 0.20215581831356055,
+        "strongest_baseline_used": "lowlevel",
+        "strongest_baseline_balanced_acc_ci_half_width": 0.17888742338395205,
+        "paired_diff_vjepa_minus_strongest_balanced_acc": {
+          "mean": -0.027852203352203352,
+          "ci_half_width": 0.25340191057214567,
+          "ci_lo": -0.281254113924349,
+          "ci_hi": 0.22554970721994233,
+          "n": 5,
+          "std": 0.2040825142218229,
+          "values": [
+            -0.1369047619047619,
+            -0.29967948717948717,
+            0.19871212121212117,
+            -0.04444444444444447,
+            0.1430555555555556
+          ]
+        },
+        "paired_diff_per_seed": [
+          -0.1369047619047619,
+          -0.29967948717948717,
+          0.19871212121212117,
+          -0.04444444444444447,
+          0.1430555555555556
+        ]
+      },
+      "aggregate": {
+        "vjepa": {
+          "balanced_acc": {
+            "mean": 0.2427238872238872,
+            "ci_half_width": 0.20215581831356055,
+            "ci_lo": 0.04056806891032666,
+            "ci_hi": 0.44487970553744777,
+            "n": 5,
+            "std": 0.16281040491308926,
+            "values": [
+              0.15178571428571427,
+              0.1826923076923077,
+              0.380530303030303,
+              0.05555555555555555,
+              0.4430555555555556
+            ]
+          },
+          "macro_f1": {
+            "mean": 0.10237409367046908,
+            "ci_half_width": 0.09853172296003504,
+            "ci_lo": 0.0038423707104340427,
+            "ci_hi": 0.2009058166305041,
+            "n": 5,
+            "std": 0.0793545782937851,
+            "values": [
+              0.04368288195781457,
+              0.13660130718954247,
+              0.20484036213941967,
+              0.004081632653061224,
+              0.12266428441250748
+            ]
+          }
+        },
+        "majority": {
+          "balanced_acc": {
+            "mean": 0.0,
+            "ci_half_width": 0.0,
+            "ci_lo": 0.0,
+            "ci_hi": 0.0,
+            "n": 5,
+            "std": 0.0,
+            "values": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "macro_f1": {
+            "mean": 0.0,
+            "ci_half_width": 0.0,
+            "ci_lo": 0.0,
+            "ci_hi": 0.0,
+            "n": 5,
+            "std": 0.0,
+            "values": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "lowlevel": {
+          "balanced_acc": {
+            "mean": 0.2705760905760906,
+            "ci_half_width": 0.17888742338395205,
+            "ci_lo": 0.09168866719213856,
+            "ci_hi": 0.4494635139600427,
+            "n": 5,
+            "std": 0.14407071771649713,
+            "values": [
+              0.28869047619047616,
+              0.4823717948717949,
+              0.18181818181818182,
+              0.10000000000000002,
+              0.3
+            ]
+          },
+          "macro_f1": {
+            "mean": 0.13347488235584648,
+            "ci_half_width": 0.14751677985944017,
+            "ci_lo": -0.014041897503593692,
+            "ci_hi": 0.28099166221528665,
+            "n": 5,
+            "std": 0.11880571561456478,
+            "values": [
+              0.0874446085326326,
+              0.3453781512605042,
+              0.07142857142857142,
+              0.07161981258366801,
+              0.09150326797385622
+            ]
+          }
+        },
+        "shuffled": {
+          "balanced_acc": {
+            "mean": 0.09551587301587301,
+            "ci_half_width": 0.10847894030804801,
+            "ci_lo": -0.012963067292175001,
+            "ci_hi": 0.20399481332392103,
+            "n": 5,
+            "std": 0.08736577726742287,
+            "values": [
+              0.15119047619047618,
+              0.1597222222222222,
+              0.0,
+              0.16666666666666666,
+              0.0
+            ]
+          },
+          "macro_f1": {
+            "mean": 0.057847619173657015,
+            "ci_half_width": 0.06665970843438677,
+            "ci_lo": -0.00881208926072976,
+            "ci_hi": 0.12450732760804378,
+            "n": 5,
+            "std": 0.05368578659832208,
+            "values": [
+              0.08825610088957961,
+              0.08877840909090909,
+              0.0,
+              0.11220358588779641,
+              0.0
+            ]
+          }
+        }
+      },
+      "per_seed": [
+        {
+          "seed": 0,
+          "train_convs": [
+            "V00_S0648_I00000376",
+            "V00_S0692_I00000487",
+            "V00_S0692_I00000539",
+            "V00_S0696_I00000135",
+            "V00_S0696_I00000375",
+            "V00_S0696_I00000543",
+            "V00_S0700_I00000131",
+            "V00_S0809_I00000132",
+            "V00_S0809_I00000135",
+            "V00_S0809_I00000309",
+            "V00_S2022_I00001203",
+            "V00_S2025_I00001081",
+            "V00_S2090_I00001009",
+            "V00_S2090_I00001012",
+            "V00_S2090_I00001014",
+            "V00_S2090_I00001015"
+          ],
+          "test_convs": [
+            "V00_S0692_I00000479",
+            "V00_S0700_I00000135",
+            "V00_S2091_I00001098",
+            "V00_S2091_I00001101"
+          ],
+          "n_train": 223,
+          "n_test": 177,
+          "majority_class_in_train": 4,
+          "test_class_counts": {
+            "0": 32,
+            "1": 4,
+            "2": 50,
+            "3": 3,
+            "4": 0,
+            "5": 30,
+            "6": 50,
+            "7": 8
+          },
+          "vjepa": {
+            "balanced_acc": 0.15178571428571427,
+            "macro_f1": 0.04368288195781457,
+            "C_selected": 0.01,
+            "inner_cv": {
+              "C_grid": [
+                0.01,
+                0.1,
+                1.0,
+                10.0,
+                100.0
+              ],
+              "mean_balanced_acc_per_C": {
+                "0.01": 0.31373458717208713,
+                "0.1": 0.24879879958004958,
+                "1.0": 0.2456873277185777,
+                "10.0": 0.26991960585710584,
+                "100.0": 0.2514289818977319
+              },
+              "n_inner_splits": 4
+            }
+          },
+          "majority": {
+            "balanced_acc": 0.0,
+            "macro_f1": 0.0
+          },
+          "lowlevel": {
+            "balanced_acc": 0.28869047619047616,
+            "macro_f1": 0.0874446085326326,
+            "C_selected": 0.1,
+            "inner_cv": {
+              "C_grid": [
+                0.01,
+                0.1,
+                1.0,
+                10.0,
+                100.0
+              ],
+              "mean_balanced_acc_per_C": {
+                "0.01": 0.27693198005698005,
+                "0.1": 0.2823432354682355,
+                "1.0": 0.2021965303215303,
+                "10.0": 0.1862032643282643,
+                "100.0": 0.2082259465071965
+              },
+              "n_inner_splits": 4
+            }
+          },
+          "shuffled": {
+            "balanced_acc": 0.15119047619047618,
+            "macro_f1": 0.08825610088957961,
+            "C_selected": 10.0,
+            "inner_cv": {
+              "C_grid": [
+                0.01,
+                0.1,
+                1.0,
+                10.0,
+                100.0
+              ],
+              "mean_balanced_acc_per_C": {
+                "0.01": 0.15258086140439084,
+                "0.1": 0.16203663234913235,
+                "1.0": 0.1701121794871795,
+                "10.0": 0.17379362535612533,
+                "100.0": 0.16822288210155856
+              },
+              "n_inner_splits": 4
+            }
+          },
+          "strongest_baseline_name": "lowlevel",
+          "strongest_baseline_balanced_acc": 0.28869047619047616,
+          "paired_diff_vjepa_minus_strongest": -0.1369047619047619
+        },
+        {
+          "seed": 1,
+          "train_convs": [
+            "V00_S0648_I00000376",
+            "V00_S0692_I00000479",
+            "V00_S0692_I00000487",
+            "V00_S0696_I00000135",
+            "V00_S0696_I00000375",
+            "V00_S0700_I00000131",
+            "V00_S0700_I00000135",
+            "V00_S0809_I00000132",
+            "V00_S0809_I00000309",
+            "V00_S2022_I00001203",
+            "V00_S2025_I00001081",
+            "V00_S2090_I00001009",
+            "V00_S2090_I00001012",
+            "V00_S2090_I00001015",
+            "V00_S2091_I00001098",
+            "V00_S2091_I00001101"
+          ],
+          "test_convs": [
+            "V00_S0692_I00000539",
+            "V00_S0696_I00000543",
+            "V00_S0809_I00000135",
+            "V00_S2090_I00001014"
+          ],
+          "n_train": 351,
+          "n_test": 49,
+          "majority_class_in_train": 2,
+          "test_class_counts": {
+            "0": 18,
+            "1": 6,
+            "2": 0,
+            "3": 13,
+            "4": 0,
+            "5": 0,
+            "6": 0,
+            "7": 12
+          },
+          "vjepa": {
+            "balanced_acc": 0.1826923076923077,
+            "macro_f1": 0.13660130718954247,
+            "C_selected": 100.0,
+            "inner_cv": {
+              "C_grid": [
+                0.01,
+                0.1,
+                1.0,
+                10.0,
+                100.0
+              ],
+              "mean_balanced_acc_per_C": {
+                "0.01": 0.14306918571624455,
+                "0.1": 0.18597348321613028,
+                "1.0": 0.20706905431170136,
+                "10.0": 0.21533801749137885,
+                "100.0": 0.2337784560211031
+              },
+              "n_inner_splits": 4
+            }
+          },
+          "majority": {
+            "balanced_acc": 0.0,
+            "macro_f1": 0.0
+          },
+          "lowlevel": {
+            "balanced_acc": 0.4823717948717949,
+            "macro_f1": 0.3453781512605042,
+            "C_selected": 0.1,
+            "inner_cv": {
+              "C_grid": [
+                0.01,
+                0.1,
+                1.0,
+                10.0,
+                100.0
+              ],
+              "mean_balanced_acc_per_C": {
+                "0.01": 0.1250891265597148,
+                "0.1": 0.1282976827094474,
+                "1.0": 0.12401960784313726,
+                "10.0": 0.11873567608861726,
+                "100.0": 0.11173605805958747
+              },
+              "n_inner_splits": 4
+            }
+          },
+          "shuffled": {
+            "balanced_acc": 0.1597222222222222,
+            "macro_f1": 0.08877840909090909,
+            "C_selected": 0.1,
+            "inner_cv": {
+              "C_grid": [
+                0.01,
+                0.1,
+                1.0,
+                10.0,
+                100.0
+              ],
+              "mean_balanced_acc_per_C": {
+                "0.01": 0.13045014880952382,
+                "0.1": 0.1344815340909091,
+                "1.0": 0.12651515151515152,
+                "10.0": 0.1316669008075258,
+                "100.0": 0.12720339556277055
+              },
+              "n_inner_splits": 4
+            }
+          },
+          "strongest_baseline_name": "lowlevel",
+          "strongest_baseline_balanced_acc": 0.4823717948717949,
+          "paired_diff_vjepa_minus_strongest": -0.29967948717948717
+        },
+        {
+          "seed": 2,
+          "train_convs": [
+            "V00_S0692_I00000479",
+            "V00_S0692_I00000487",
+            "V00_S0692_I00000539",
+            "V00_S0696_I00000375",
+            "V00_S0696_I00000543",
+            "V00_S0700_I00000131",
+            "V00_S0700_I00000135",
+            "V00_S0809_I00000132",
+            "V00_S0809_I00000135",
+            "V00_S0809_I00000309",
+            "V00_S2025_I00001081",
+            "V00_S2090_I00001009",
+            "V00_S2090_I00001012",
+            "V00_S2090_I00001014",
+            "V00_S2090_I00001015",
+            "V00_S2091_I00001101"
+          ],
+          "test_convs": [
+            "V00_S0648_I00000376",
+            "V00_S0696_I00000135",
+            "V00_S2022_I00001203",
+            "V00_S2091_I00001098"
+          ],
+          "n_train": 316,
+          "n_test": 84,
+          "majority_class_in_train": 0,
+          "test_class_counts": {
+            "0": 0,
+            "1": 14,
+            "2": 1,
+            "3": 10,
+            "4": 0,
+            "5": 0,
+            "6": 48,
+            "7": 11
+          },
+          "vjepa": {
+            "balanced_acc": 0.380530303030303,
+            "macro_f1": 0.20484036213941967,
+            "C_selected": 0.1,
+            "inner_cv": {
+              "C_grid": [
+                0.01,
+                0.1,
+                1.0,
+                10.0,
+                100.0
+              ],
+              "mean_balanced_acc_per_C": {
+                "0.01": 0.26308982683982685,
+                "0.1": 0.2644155844155844,
+                "1.0": 0.23524891774891774,
+                "10.0": 0.22129689754689755,
+                "100.0": 0.24750901875901876
+              },
+              "n_inner_splits": 4
+            }
+          },
+          "majority": {
+            "balanced_acc": 0.0,
+            "macro_f1": 0.0
+          },
+          "lowlevel": {
+            "balanced_acc": 0.18181818181818182,
+            "macro_f1": 0.07142857142857142,
+            "C_selected": 0.1,
+            "inner_cv": {
+              "C_grid": [
+                0.01,
+                0.1,
+                1.0,
+                10.0,
+                100.0
+              ],
+              "mean_balanced_acc_per_C": {
+                "0.01": 0.2937662337662338,
+                "0.1": 0.3328697691197691,
+                "1.0": 0.32295815295815294,
+                "10.0": 0.2888131313131313,
+                "100.0": 0.214520202020202
+              },
+              "n_inner_splits": 4
+            }
+          },
+          "shuffled": {
+            "balanced_acc": 0.0,
+            "macro_f1": 0.0,
+            "C_selected": 0.1,
+            "inner_cv": {
+              "C_grid": [
+                0.01,
+                0.1,
+                1.0,
+                10.0,
+                100.0
+              ],
+              "mean_balanced_acc_per_C": {
+                "0.01": 0.1324102572264337,
+                "0.1": 0.1455512165530548,
+                "1.0": 0.1247112160715102,
+                "10.0": 0.12946617312426137,
+                "100.0": 0.13785830182889008
+              },
+              "n_inner_splits": 4
+            }
+          },
+          "strongest_baseline_name": "lowlevel",
+          "strongest_baseline_balanced_acc": 0.18181818181818182,
+          "paired_diff_vjepa_minus_strongest": 0.19871212121212117
+        },
+        {
+          "seed": 3,
+          "train_convs": [
+            "V00_S0648_I00000376",
+            "V00_S0692_I00000539",
+            "V00_S0696_I00000135",
+            "V00_S0696_I00000375",
+            "V00_S0696_I00000543",
+            "V00_S0700_I00000131",
+            "V00_S0700_I00000135",
+            "V00_S0809_I00000132",
+            "V00_S0809_I00000135",
+            "V00_S0809_I00000309",
+            "V00_S2022_I00001203",
+            "V00_S2025_I00001081",
+            "V00_S2090_I00001012",
+            "V00_S2090_I00001014",
+            "V00_S2091_I00001098",
+            "V00_S2091_I00001101"
+          ],
+          "test_convs": [
+            "V00_S0692_I00000479",
+            "V00_S0692_I00000487",
+            "V00_S2090_I00001009",
+            "V00_S2090_I00001015"
+          ],
+          "n_train": 320,
+          "n_test": 80,
+          "majority_class_in_train": 2,
+          "test_class_counts": {
+            "0": 30,
+            "1": 10,
+            "2": 0,
+            "3": 3,
+            "4": 0,
+            "5": 30,
+            "6": 2,
+            "7": 5
+          },
+          "vjepa": {
+            "balanced_acc": 0.05555555555555555,
+            "macro_f1": 0.004081632653061224,
+            "C_selected": 0.01,
+            "inner_cv": {
+              "C_grid": [
+                0.01,
+                0.1,
+                1.0,
+                10.0,
+                100.0
+              ],
+              "mean_balanced_acc_per_C": {
+                "0.01": 0.2830627705627706,
+                "0.1": 0.24862012987012985,
+                "1.0": 0.25146103896103894,
+                "10.0": 0.24186507936507937,
+                "100.0": 0.24247835497835496
+              },
+              "n_inner_splits": 4
+            }
+          },
+          "majority": {
+            "balanced_acc": 0.0,
+            "macro_f1": 0.0
+          },
+          "lowlevel": {
+            "balanced_acc": 0.10000000000000002,
+            "macro_f1": 0.07161981258366801,
+            "C_selected": 0.1,
+            "inner_cv": {
+              "C_grid": [
+                0.01,
+                0.1,
+                1.0,
+                10.0,
+                100.0
+              ],
+              "mean_balanced_acc_per_C": {
+                "0.01": 0.24102530406101835,
+                "0.1": 0.2649440836940837,
+                "1.0": 0.26083333333333336,
+                "10.0": 0.2499206349206349,
+                "100.0": 0.232739898989899
+              },
+              "n_inner_splits": 4
+            }
+          },
+          "shuffled": {
+            "balanced_acc": 0.16666666666666666,
+            "macro_f1": 0.11220358588779641,
+            "C_selected": 0.01,
+            "inner_cv": {
+              "C_grid": [
+                0.01,
+                0.1,
+                1.0,
+                10.0,
+                100.0
+              ],
+              "mean_balanced_acc_per_C": {
+                "0.01": 0.1291762490981241,
+                "0.1": 0.11179259108946608,
+                "1.0": 0.1167517812049062,
+                "10.0": 0.11703587211399713,
+                "100.0": 0.11626251352813853
+              },
+              "n_inner_splits": 4
+            }
+          },
+          "strongest_baseline_name": "lowlevel",
+          "strongest_baseline_balanced_acc": 0.10000000000000002,
+          "paired_diff_vjepa_minus_strongest": -0.04444444444444447
+        },
+        {
+          "seed": 4,
+          "train_convs": [
+            "V00_S0648_I00000376",
+            "V00_S0692_I00000479",
+            "V00_S0692_I00000487",
+            "V00_S0696_I00000135",
+            "V00_S0696_I00000375",
+            "V00_S0700_I00000131",
+            "V00_S0700_I00000135",
+            "V00_S0809_I00000132",
+            "V00_S0809_I00000135",
+            "V00_S0809_I00000309",
+            "V00_S2022_I00001203",
+            "V00_S2025_I00001081",
+            "V00_S2090_I00001009",
+            "V00_S2090_I00001012",
+            "V00_S2090_I00001014",
+            "V00_S2090_I00001015"
+          ],
+          "test_convs": [
+            "V00_S0692_I00000539",
+            "V00_S0696_I00000543",
+            "V00_S2091_I00001098",
+            "V00_S2091_I00001101"
+          ],
+          "n_train": 288,
+          "n_test": 112,
+          "majority_class_in_train": 4,
+          "test_class_counts": {
+            "0": 2,
+            "1": 6,
+            "2": 50,
+            "3": 1,
+            "4": 0,
+            "5": 0,
+            "6": 48,
+            "7": 5
+          },
+          "vjepa": {
+            "balanced_acc": 0.4430555555555556,
+            "macro_f1": 0.12266428441250748,
+            "C_selected": 1.0,
+            "inner_cv": {
+              "C_grid": [
+                0.01,
+                0.1,
+                1.0,
+                10.0,
+                100.0
+              ],
+              "mean_balanced_acc_per_C": {
+                "0.01": 0.16717838738059326,
+                "0.1": 0.1842359539969834,
+                "1.0": 0.18467838738059328,
+                "10.0": 0.15952897184514833,
+                "100.0": 0.17083718262946204
+              },
+              "n_inner_splits": 4
+            }
+          },
+          "majority": {
+            "balanced_acc": 0.0,
+            "macro_f1": 0.0
+          },
+          "lowlevel": {
+            "balanced_acc": 0.3,
+            "macro_f1": 0.09150326797385622,
+            "C_selected": 0.1,
+            "inner_cv": {
+              "C_grid": [
+                0.01,
+                0.1,
+                1.0,
+                10.0,
+                100.0
+              ],
+              "mean_balanced_acc_per_C": {
+                "0.01": 0.14605902777777777,
+                "0.1": 0.17552083333333335,
+                "1.0": 0.13802083333333334,
+                "10.0": 0.11427483974358973,
+                "100.0": 0.09453125
+              },
+              "n_inner_splits": 4
+            }
+          },
+          "shuffled": {
+            "balanced_acc": 0.0,
+            "macro_f1": 0.0,
+            "C_selected": 0.01,
+            "inner_cv": {
+              "C_grid": [
+                0.01,
+                0.1,
+                1.0,
+                10.0,
+                100.0
+              ],
+              "mean_balanced_acc_per_C": {
+                "0.01": 0.16301651390937105,
+                "0.1": 0.15398962809677097,
+                "1.0": 0.15777185777185776,
+                "10.0": 0.15456672956672957,
+                "100.0": 0.13371084933584934
+              },
+              "n_inner_splits": 4
+            }
+          },
+          "strongest_baseline_name": "lowlevel",
+          "strongest_baseline_balanced_acc": 0.3,
+          "paired_diff_vjepa_minus_strongest": 0.1430555555555556
+        }
+      ],
+      "lowlevel_meta_summary": {
+        "feature_dim": 33,
+        "feature_spec": {
+          "rgb_mean_per_channel": 3,
+          "rgb_std_per_channel": 3,
+          "motion_mean_abs_temporal_diff_per_channel": 3,
+          "rgb_histogram_per_channel_normalized": 24,
+          "hist_bins_per_channel": 8,
+          "hist_range": [
+            0,
+            256
+          ]
+        },
+        "shards_streamed": [
+          "improvised/dev/0000/0000.tar",
+          "improvised/dev/0000/0001.tar",
+          "improvised/dev/0000/0002.tar",
+          "improvised/dev/0000/0003.tar",
+          "improvised/dev/0000/0004.tar",
+          "improvised/dev/0000/0005.tar",
+          "improvised/dev/0000/0006.tar",
+          "improvised/dev/0000/0007.tar",
+          "improvised/dev/0000/0008.tar",
+          "improvised/dev/0000/0009.tar",
+          "improvised/dev/0000/0010.tar"
+        ],
+        "sessions_matched": 20
+      },
+      "env": {
+        "git_sha": "77d4ef1bd59caa04892ba0ebd08bf78b179fc155",
+        "python": "3.10.12 (main, Mar  3 2026, 11:56:32) [GCC 11.4.0]",
+        "platform": "Linux-6.6.87.2-microsoft-standard-WSL2-x86_64-with-glibc2.35",
+        "numpy": "2.2.6"
+      },
+      "utc": "2026-06-18T10:56:10.681034"
+    },
+    "T2b_social_probe": {
+      "task": "T2b_social_probe",
+      "phase": "phase0",
+      "status": "TARGETS_DERIVED",
+      "experiment": "phase0-reprobe-structured",
+      "feature_repo": "ankitpani/gswm-seamless-vjepa-feats",
+      "local_artifacts": {
+        "features": "/home/ankitpani/projects/grounded-social-world-model/experiments/phase0/reprobe_targets/features.npy",
+        "P_labels": "/home/ankitpani/projects/grounded-social-world-model/experiments/phase0/reprobe_targets/P_labels.npy",
+        "S_labels": "/home/ankitpani/projects/grounded-social-world-model/experiments/phase0/reprobe_targets/S_labels.npy",
+        "E_labels": "/home/ankitpani/projects/grounded-social-world-model/experiments/phase0/reprobe_targets/E_labels.npy",
+        "group_ids": "/home/ankitpani/projects/grounded-social-world-model/experiments/phase0/reprobe_targets/group_ids.npy",
+        "conversation_ids": "/home/ankitpani/projects/grounded-social-world-model/experiments/phase0/reprobe_targets/conversation_ids.npy",
+        "window_starts": "/home/ankitpani/projects/grounded-social-world-model/experiments/phase0/reprobe_targets/window_starts.npy",
+        "valid_indices": "/home/ankitpani/projects/grounded-social-world-model/experiments/phase0/reprobe_targets/valid_indices.npy",
+        "target_meta": "/home/ankitpani/projects/grounded-social-world-model/experiments/phase0/reprobe_targets/target_meta.json"
+      },
+      "n_windows_before_filter": 1714,
+      "n_windows_after_filter": 1714,
+      "n_windows_dropped": 0,
+      "n_conversations_before": 92,
+      "n_conversations_after": 92,
+      "post_filter_P_counts": {
+        "0": 857,
+        "1": 857
+      },
+      "post_filter_S_counts": {
+        "0": 594,
+        "1": 1120
+      },
+      "filter_note": "Dropped 0/1714 windows (P=-1 OR S=-1): sessions whose shards were unreachable during annotation streaming. P before={'0': 857, '1': 857} after={'0': 857, '1': 857} skewed=False. S before={'0': 594, '1': 1120} after={'0': 594, '1': 1120} skewed=True.",
+      "pre_registration": {
+        "pre_registration_utc": "2026-06-18T23:29:45.368105",
+        "targets": {
+          "P": {
+            "name": "body_motion_class",
+            "source_key": "smplh:body_pose",
+            "description": "Body joint configuration class: median split on the per-window L2 norm of the mean body_pose vector (mean over T within window, then L2 over the flattened joint dims from shape (T,21,3)\u2192(T,63)). Median computed across all reprobe windows; windows above median form class 1 (extended/active configuration), below form class 0. Rationale: measures RESTING JOINT CONFIGURATION across the window, NOT temporal motion flux. Low-level temporal features (frame diffs, optical flow) capture motion amplitude but not joint configuration; V-JEPA's spatial grid can encode limb positions directly. Positive-control interpretation: V-JEPA must beat the low-level baseline. If low-level alone scores high on P, that would indicate the split is confounded with global motion energy (extended poses correlate with gesturing) and P's role as a structural positive control would be weakened \u2014 we would note this in results.",
+            "derivation": "binary: window_mean_body_pose_L2 >= dataset_median \u2192 1 else 0",
+            "n_classes": 2
+          },
+          "S": {
+            "name": "gaze_lateral_class",
+            "source_key": "movement:gaze_encodings",
+            "source_key_fallback": "movement:head_encodings",
+            "description": "Lateral gaze direction: binary classification on the per-window mean of gaze_encodings[:, 0] \u2014 the horizontal (lateral) component of the 2D gaze encoding. Threshold: 0.0 (fixed geometric origin of the horizontal axis). Class 1: mean_gaze_horizontal > 0  (rightward gaze deflection). Class 0: mean_gaze_horizontal \u2264 0  (leftward or neutral gaze). Rationale: in a face-to-face dyadic setup one lateral direction consistently corresponds to the partner's face location; horizontal gaze component > 0 is a geometrically motivated, non-data-driven proxy for 'attending toward partner'. Unlike a median split this threshold is fixed, so the class balance depends on the actual distribution of gaze in the dataset and is NOT guaranteed to be 50/50. The split is expected to be harder for low-level (spatially averaged RGB stats) than for V-JEPA's 3\u00d73 spatial grid, which spans the upper-face/eye region and can encode lateral gaze.",
+            "derivation": "binary: window_mean(gaze_encodings[:, 0]) > 0.0 \u2192 1 else 0 (fixed threshold at the geometric zero of horizontal gaze)",
+            "n_classes": 2
+          },
+          "E": {
+            "name": "emotion_reprobe",
+            "source_key": "movement:emotion_scores",
+            "description": "8-class emotion label (identical to T1/T2) on the NEW reprobe windows: argmax(mean(emotion_scores[start:end])).  Diagnostic only \u2014 the T2_probe FAIL verdict stands regardless.",
+            "derivation": "argmax(mean(movement:emotion_scores[start:end], axis=0))",
+            "n_classes": 8
+          }
+        },
+        "protocol": {
+          "split": "GroupShuffleSplit on conversation_ids (same as T2_probe)",
+          "n_seeds": 5,
+          "test_fraction": 0.2,
+          "inner_cv": "GroupKFold(n_splits=4) within train conversations; tune L2 C",
+          "C_grid": [
+            0.01,
+            0.1,
+            1.0,
+            10.0,
+            100.0
+          ],
+          "probe": "L2 LogisticRegression(class_weight=balanced) on V-JEPA reprobe features",
+          "baselines": [
+            "majority_class",
+            "lowlevel_reprobe",
+            "shuffled"
+          ],
+          "metric_primary": "balanced_accuracy",
+          "metric_secondary": "macro_f1",
+          "ci_method": "Student-t, df=n_seeds-1"
+        },
+        "kill_criterion": {
+          "description": "Same locked form as T2_probe (registered before any probe run).",
+          "cond1": "V-JEPA probe balanced-acc beats strongest of {majority, lowlevel} by \u226510 pts AND the 95% CIs are non-overlapping (across \u22655 seeds)",
+          "cond2": "shuffled control within chance \u00b1 0.05",
+          "delta_threshold_pts": 10.0,
+          "shuffled_chance_tolerance": 0.05,
+          "verdict_logic": {
+            "P_fails": "pipeline/pooling broken \u2192 fix before any conclusion",
+            "P_pass_S_pass": "premise SURVIVES \u2192 Phase 0 graduates (with caveat on facial affect)",
+            "P_pass_S_fail": "genuine premise concern \u2192 STOP/reassess backbone"
+          }
+        },
+        "n_windows_before_filter": 1714,
+        "n_windows_after_filter": 1714,
+        "n_windows_dropped": 0,
+        "n_conversations_before_filter": 92,
+        "n_conversations_after_filter": 92,
+        "annotation_shape_info": {
+          "smplh:body_pose": {
+            "shape": [
+              64,
+              21,
+              3
+            ],
+            "dtype": "float32",
+            "min": -1.420729637145996,
+            "max": 1.3453574180603027
+          },
+          "movement:gaze_encodings": {
+            "shape": [
+              64,
+              2
+            ],
+            "dtype": "float32",
+            "min": -0.48161378502845764,
+            "max": 0.7309697866439819
+          },
+          "movement:head_encodings": {
+            "shape": [
+              64,
+              3
+            ],
+            "dtype": "float32",
+            "min": -10.183780670166016,
+            "max": 2.8529856204986572
+          },
+          "movement:emotion_scores": {
+            "shape": [
+              64,
+              8
+            ],
+            "dtype": "float32",
+            "min": -3.763106346130371,
+            "max": 5.646555423736572
+          }
+        },
+        "derived_meta": {
+          "P": {
+            "source_key": "smplh:body_pose",
+            "feature": "window_mean_body_pose L2",
+            "median_threshold": 3.255636692047119,
+            "n_valid": 1714,
+            "n_invalid": 0,
+            "class_counts": {
+              "0": 857,
+              "1": 857
+            },
+            "shape_info": {
+              "shape": [
+                64,
+                21,
+                3
+              ],
+              "dtype": "float32",
+              "min": -1.420729637145996,
+              "max": 1.3453574180603027
+            }
+          },
+          "S": {
+            "source_key": "movement:gaze_encodings",
+            "feature": "window_mean(gaze_encodings[:, 0]) \u2014 horizontal gaze component",
+            "threshold": 0.0,
+            "threshold_type": "fixed_geometric_zero",
+            "semantics": {
+              "class_1": "rightward horizontal gaze (mean > 0)",
+              "class_0": "leftward or neutral horizontal gaze (mean <= 0)"
+            },
+            "enc_dim": 2,
+            "frac_rightward": 0.6534422403733956,
+            "n_valid": 1714,
+            "n_invalid": 0,
+            "class_counts": {
+              "0": 594,
+              "1": 1120
+            },
+            "shape_info": {
+              "shape": [
+                64,
+                2
+              ],
+              "dtype": "float32",
+              "min": -0.48161378502845764,
+              "max": 0.7309697866439819
+            }
+          },
+          "E": {
+            "source_key": "movement:emotion_scores",
+            "feature": "argmax(mean(emotion_scores[start:end], axis=0))",
+            "n_valid": 1714,
+            "n_invalid": 0,
+            "class_counts": {
+              "0": 283,
+              "1": 87,
+              "2": 173,
+              "3": 62,
+              "4": 415,
+              "5": 312,
+              "6": 243,
+              "7": 139
+            },
+            "note": "DIAGNOSTIC ONLY \u2014 T2_probe FAIL verdict stands regardless."
+          }
+        },
+        "filter_note": "Dropped 0/1714 windows (P=-1 OR S=-1): sessions whose shards were unreachable during annotation streaming. P before={'0': 857, '1': 857} after={'0': 857, '1': 857} skewed=False. S before={'0': 594, '1': 1120} after={'0': 594, '1': 1120} skewed=True.",
+        "post_filter_stats": {
+          "P_class_counts": {
+            "0": 857,
+            "1": 857
+          },
+          "S_class_counts": {
+            "0": 594,
+            "1": 1120
+          },
+          "windows_per_conv": {
+            "min": 10,
+            "max": 125,
+            "mean": 18.63,
+            "median": 10
+          }
+        },
+        "feature_repo": "ankitpani/gswm-seamless-vjepa-feats",
+        "experiment": "phase0-reprobe-structured",
+        "output_dir": "/home/ankitpani/projects/grounded-social-world-model/experiments/phase0/reprobe_targets"
+      },
+      "verdict": "PENDING",
+      "note": "Targets pre-registered and committed before any probe run. Session B (Part 3) runs the probe and computes conditions. Architect renders the verdict."
+    }
+  }
+}
