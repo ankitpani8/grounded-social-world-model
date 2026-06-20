@@ -14,19 +14,11 @@ Read both if they are not already in context.
 Do not start coding until you know which task (T0/T1/T2/…) is next.
 
 ## Current focus
-**Phase 0 — the kill-test.** T0, T1, T2 DONE. **Verdict: PENDING_ARCHITECT** —
-numbers written, do not graduate to Phase 1 until the architect renders the
-Phase 0 verdict. T2 probe (L2 LR on V-JEPA features, 5 seeds, group-split on
-`conversation_ids.npy`, inner GroupKFold C-selection) hit **bAcc 0.2427 ±
-0.2022** vs lowlevel baseline **0.2706 ± 0.1789** — paired Δ = −2.79 pts (CI
-half-width 0.2534), shuffled at chance, majority at 0 (its train-majority
-class was absent from every test fold). **cond1 False** (probe does not beat
-strongest baseline by ≥10 pts with disjoint CIs), **cond2 True** (trivially —
-majority is zero), **cond3 True**. Power diagnostic shows the data cannot
-resolve a 10-pt gap with these 20 conversations / 5 seeds. Full record →
-`experiments/phase0/provenance.json :: tasks.T2_probe`; W&B `c1kz74v4`;
-lowlevel baseline on HF at
-`features/phase0-t1-vjepa-ext/consolidated/lowlevel_features.npy`.
+**Framework recalibrated — `plan_v2.md` is the framework of record.** Prior Phase 0
+(seamless-interaction, emotion target) recorded as FAIL; NOT being revived. Live
+kill-test: **Phase 0 (CANDOR)** — second-order-belief discriminator (`you_like_me`
+vs first-order-readout null on divergence set). Work order: `briefs/phase0_candor.md`.
+**Current task: T0** (access + assembly). Do NOT start T1 until T0 is reported.
 *(Update this line at each task/phase boundary.)*
 
 ## Rules of engagement (IMPORTANT)
