@@ -40,7 +40,10 @@ What changed: the substrate is **multimodal and bound**, the module is **two-sys
 - **Sharpening — per-agent precision, not just prior.**
 
 ## 3. The recalibrated architecture
-**(1) Substrate (frozen, multimodal):** Video (V-JEPA 2), Audio (a frozen speech/paralinguistic encoder —
+**(1) Substrate (frozen, multimodal):** Video (**V-JEPA 2.1** — its dense predictive loss + deep
+self-supervision yield spatially-precise dense features, the capability Phase 0 lacked; keep the **dense
+features**, do not global-pool, and **foveate extraction on faces/hands** — the cortical-magnification move:
+spend the fixed token budget where social signal lives), Audio (a frozen speech/paralinguistic encoder —
 prosody/timing), Language (the central modality — mental-state attribution and the belief scaffold).
 
 **(2) Binding (LOCKED — not concatenation):** modalities are fused by **cross-attention**, so a sigh (audio)
@@ -84,14 +87,29 @@ per-person uncertainty* and resist egocentric bias in ways humans cannot.
 §0 the one principle; §3 the grounding battery T0–T4 (adaptation needed — probe/patch now target the explicit
 latent, the resonance layer, and the memory read, across modalities); §5 phased discipline; §6 the walls.
 
-## 5. Pending — the next major step
-**DATA.** The framework imposes four hard constraints, which sharply narrow candidates:
-1. **Multimodal** — video + audio + language together.
-2. **Temporally aligned** — streams synced (binding requires it).
-3. **Language-rich** — real dialogue / mental-state language (R2).
-4. **Identity-trackable** — the same people recur across encounters (the person-prior / memory needs re-ID).
-Constraint 4 is the hardest and may have to be relaxed or simulated for early phases (plan.md §6:
-re-identification is its own hard problem). EVALUATION and PHASING follow once data is set.
+## 5. Data, curriculum, and evaluation
+**DATA — DECIDED: CANDOR-first, combination sequenced by phase.** CANDOR (1,656 naturalistic dyadic
+video-chat conversations, pre-synced/aligned, 7M words) satisfies the four hard constraints best — (1)
+multimodal V+A+L, (2) temporally aligned, (3) language-rich — and uniquely carries **post-conversation
+self-reports** including **paired first-order (`i_like_you`) and second-order (`you_like_me`) beliefs**: a
+rare theory-of-mind ground truth, not just observer-annotated affect. Constraint (4) **identity-trackability**
+is the weak axis (mostly strangers; ~200 recurring via `0speakers.csv`); **relaxed for early phases**, with a
+TV corpus (MELD/Friends) folded in later for the person-prior and deception-rich content. Substrate per §3:
+V-JEPA 2.1 on video, frozen paralinguistic encoder on audio, language encoder on transcript.
+
+**KNOWLEDGE CURRICULUM (roadmap — gated).** Knowledge is layered as a developmental curriculum, ordered by
+dependency, **each layer gated** (it must improve the grounded probe or it is cut — no kitchen-sink):
+language + world knowledge (frozen LM scaffold) → expression/affect perception → dyadic interaction dynamics
+(CANDOR) → explicit social reasoning / ToM (Social-IQ, procedural false-belief) → intent/motivation
+(MovieGraphs) → rich narrative social cognition (film/TV: deception, plots, person-priors).
+
+**FILM AS EVALUATION (roadmap).** Movies are copyright-locked at the pixel (features/annotations only —
+MovieGraphs intent labels; MovieNet; MovieGraph-ToM). Acted content makes mental states *legible* — ideal for
+a clean eval, wrong for training. **Reserve curated film (MovieGraphs intent, MovieGraph-ToM) as a held-out
+ToM evaluation battery, not training data.**
+
+**PENDING — EVALUATION/ANALYSIS + PHASING.** The grounding battery (T0–T4) must be re-derived against CANDOR's
+first/second-order targets, with a new pre-registered kill-criterion. Phasing re-sequences once that is set.
 
 ## 6. The line we hold
 The recalibration makes the model more faithful to how minds actually work — more for the latent to attach to —
