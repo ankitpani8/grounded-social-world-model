@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from collections import Counter
 from pathlib import Path
 
 import pandas as pd
@@ -235,14 +236,49 @@ def main() -> int:
         cid = str(row["convo_id"])
         assert cid in speaker_groups, f"convo_id {cid} not in speaker_groups"
 
-    # ── Divergence set definition ─────────────────────────────────────────────
-    div_median = float(assembly_df["max_divergence"].median()) \
-        if "max_divergence" in assembly_df.columns and assembly_df["max_divergence"].notna().any() \
-        else None
-    n_divergence = int((assembly_df["max_divergence"] >= (div_median or 0)).sum()) \
-        if div_median is not None else 0
-    print(f"[T0] Divergence set: median max_divergence={div_median}, "
-          f"{n_divergence}/{n_convos} convos above median threshold")
+    # ── Component size distribution ───────────────────────────────────────────
+    group_sizes   = Counter(speaker_groups.values())
+    largest_size  = max(group_sizes.values()) if group_sizes else 0
+    n_singletons  = sum(1 for sz in group_sizes.values() if sz == 1)
+    largest_frac  = largest_size / n_convos if n_convos > 0 else 0.0
+    print(f"[T0] Component sizes: {dict(sorted(group_sizes.items()))}  "
+          f"(largest={largest_size}, singletons={n_singletons})")
+    if largest_frac > 0.20:
+        print(f"[T0] WARNING: largest component holds {largest_frac:.1%} of conversations "
+              f"— imbalanced split risk")
+
+    # ── Per-perspective divergence distribution (threshold guidance for T1) ───
+    # Pooled divergence_A + divergence_B gives the per-perspective base for
+    # choosing the divergence-set threshold.  Report here; threshold is set
+    # by the user on data structure before any T1 run (--div-threshold-abs or
+    # --div-threshold-quantile).
+    div_series: list[float] = []
+    if "divergence_A" in assembly_df.columns:
+        div_series.extend(assembly_df["divergence_A"].dropna().tolist())
+    if "divergence_B" in assembly_df.columns:
+        div_series.extend(assembly_df["divergence_B"].dropna().tolist())
+    div_pool = pd.Series(div_series, dtype=float)
+
+    if not div_pool.empty:
+        div_quantiles = {
+            str(q): float(div_pool.quantile(q))
+            for q in [0.25, 0.33, 0.50, 0.67, 0.75, 0.90]
+        }
+        div_abs_counts = {
+            f">={thresh}": int((div_pool >= thresh).sum())
+            for thresh in [1, 2, 3]
+        }
+        print(f"[T0] Per-perspective divergence (n={len(div_pool)}):")
+        print("     quantiles: " + "  ".join(
+            f"q{int(float(k)*100)}={v:.2f}" for k, v in div_quantiles.items()
+        ))
+        print("     abs counts: " + "  ".join(
+            f"{k}:{v}" for k, v in div_abs_counts.items()
+        ))
+    else:
+        div_quantiles  = {}
+        div_abs_counts = {}
+        print("[T0] No divergence data available")
 
     # ── Save assembly table ───────────────────────────────────────────────────
     args.output_parquet.parent.mkdir(parents=True, exist_ok=True)
@@ -265,13 +301,25 @@ def main() -> int:
         "regression_or_discretized": decisions,
         "divergence_set": {
             "definition": "|partner.i_like_you − speaker.you_like_me|",
-            "threshold":  "median of max_divergence across conversations",
-            "median_max_divergence": div_median,
-            "n_above_threshold": n_divergence,
+            "membership": (
+                "per-perspective: row A uses divergence_A, row B uses divergence_B"
+            ),
+            "threshold_note": (
+                "Threshold NOT set here — choose from the distribution below before "
+                "running T1.  Pass as --div-threshold-abs (absolute Likert gap, e.g. 2) "
+                "or --div-threshold-quantile (e.g. 0.50) to t1_language_probe.py.  "
+                "Log choice + justification in provenance before any probe run."
+            ),
+            "pooled_per_perspective_n": int(len(div_pool)),
+            "quantiles":   div_quantiles,
+            "abs_counts":  div_abs_counts,
         },
         "split_method": {
             "type":   "speaker-grouped (Union-Find connected components)",
             "groups": n_groups,
+            "largest_component_size":     largest_size,
+            "largest_component_fraction": round(largest_frac, 4),
+            "n_singleton_groups":         n_singletons,
             "note":   "No speaker appears in both train and test.",
         },
         "kill_criterion": KILL_CRITERION,

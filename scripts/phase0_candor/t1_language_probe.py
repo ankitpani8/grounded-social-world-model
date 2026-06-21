@@ -69,7 +69,6 @@ INNER_CV_SPLITS  = 4             # GroupKFold for inner C selection
 C_GRID           = [0.01, 0.1, 1.0, 10.0, 100.0]
 LR_MAX_ITER      = 2000
 DEFAULT_EMB_MODEL = "all-MiniLM-L6-v2"  # ~22 MB, CPU-fast
-DIV_QUANTILE     = 0.50          # divergence threshold: median max_divergence
 
 
 # ── Statistical helpers ───────────────────────────────────────────────────────
@@ -437,6 +436,14 @@ def main() -> int:
     ap.add_argument("--target", default="you_like_me",
                     choices=["you_like_me", "you_are_funny", "you_are_polite"],
                     help="Primary second-order target to probe")
+    ap.add_argument("--div-threshold-abs", type=float, default=None,
+                    help="Absolute Likert-gap threshold for divergence-set membership "
+                         "(e.g. 2 → |diff|≥2).  Mutually exclusive with "
+                         "--div-threshold-quantile.")
+    ap.add_argument("--div-threshold-quantile", type=float, default=None,
+                    help="Quantile of the pooled per-perspective divergence distribution "
+                         "(e.g. 0.50 → median).  Mutually exclusive with "
+                         "--div-threshold-abs.")
     ap.add_argument("--no-wandb", action="store_true")
     args = ap.parse_args()
 
@@ -482,10 +489,46 @@ def main() -> int:
     n_groups = len(set(speaker_groups.values()))
     print(f"[T1] Speaker groups: {n_groups}")
 
-    # ── Divergence threshold ──────────────────────────────────────────────────
-    div_col = assembly_df["max_divergence"].dropna()
-    div_threshold = float(div_col.quantile(DIV_QUANTILE)) if not div_col.empty else 0.0
-    print(f"[T1] Divergence threshold (median max_divergence): {div_threshold:.3f}")
+    # ── Divergence threshold (pooled per-perspective) ────────────────────────
+    # Membership uses divergence_A for A-rows and divergence_B for B-rows;
+    # threshold must come from the same per-perspective pool, not max_divergence
+    # (which is systematically higher and sets an inflated bar).
+    div_pool_vals: list[float] = []
+    if "divergence_A" in assembly_df.columns:
+        div_pool_vals.extend(assembly_df["divergence_A"].dropna().tolist())
+    if "divergence_B" in assembly_df.columns:
+        div_pool_vals.extend(assembly_df["divergence_B"].dropna().tolist())
+    div_pool_arr = np.array(div_pool_vals, dtype=np.float64)
+
+    if args.div_threshold_abs is not None and args.div_threshold_quantile is not None:
+        print("[T1] FATAL: --div-threshold-abs and --div-threshold-quantile are "
+              "mutually exclusive", file=sys.stderr)
+        return 2
+
+    if args.div_threshold_abs is not None:
+        div_threshold        = float(args.div_threshold_abs)
+        div_threshold_method = f"absolute:{div_threshold}"
+    elif args.div_threshold_quantile is not None:
+        if len(div_pool_arr) == 0:
+            print("[T1] FATAL: no divergence data — cannot apply quantile threshold",
+                  file=sys.stderr)
+            return 2
+        div_threshold        = float(np.quantile(div_pool_arr, args.div_threshold_quantile))
+        div_threshold_method = (
+            f"quantile:{args.div_threshold_quantile}→{div_threshold:.3f}"
+        )
+    else:
+        # Median fallback — valid for fixture smoke-tests; on real data an explicit
+        # threshold must be chosen after inspecting the T0 distribution report.
+        div_threshold = float(np.quantile(div_pool_arr, 0.50)) if len(div_pool_arr) > 0 else 0.0
+        div_threshold_method = f"median_fallback:{div_threshold:.3f}"
+        print(
+            f"[T1] WARNING: no --div-threshold-abs/--div-threshold-quantile specified. "
+            f"Using median of pooled per-perspective divergence ({div_threshold:.3f}) "
+            "as fallback.  On real data, choose an explicit threshold from the T0 "
+            "distribution report and log the justification."
+        )
+    print(f"[T1] Divergence threshold: {div_threshold:.3f}  method={div_threshold_method}")
 
     # ── Build probe dataset ───────────────────────────────────────────────────
     data = build_probe_dataset(
@@ -636,9 +679,10 @@ def main() -> int:
         "discretize":  discretize,
         "n_conversations":  len(assembly_df),
         "n_probe_instances": n_valid,
-        "n_divergence_set":  n_div,
-        "div_threshold":     div_threshold,
-        "n_speaker_groups":  n_groups,
+        "n_divergence_set":      n_div,
+        "div_threshold":         div_threshold,
+        "div_threshold_method":  div_threshold_method,
+        "n_speaker_groups":      n_groups,
         "split": {
             "type":      "GroupShuffleSplit on speaker connected-component groups",
             "test_size": TEST_SIZE,
@@ -646,6 +690,13 @@ def main() -> int:
         },
         "aggregate_full":       agg_full,
         "aggregate_divergence": agg_div,
+        "baseline_c_note": (
+            "Baseline (c) is reality-privileged: its sole feature is the partner's "
+            "actual i_like_you (ground-truth first-order belief).  Beating it on the "
+            "divergence set — conversations where the partner's self-report and the "
+            "speaker's you_like_me estimate diverge — is conservative evidence of "
+            "belief-specific (ToM) signal in the probe beyond mere affective reflection."
+        ),
         "kill_criterion_conditions": {
             "cond1_probe_beats_strongest_ab_non_overlapping": cond1,
             "cond2_probe_beats_c_on_divergence_non_overlapping": cond2,
