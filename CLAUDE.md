@@ -14,7 +14,7 @@ Read both if they are not already in context.
 Do not start coding until you know which task (T0/T1/T2/…) is next.
 
 ## Current focus
-Phase 0 (CANDOR) — instrument built + fixture-validated; verdict resolver finalized; BLOCKED on CANDOR access (request pending). Next on access: T0 on real data → architect sets divergence threshold → T1.
+Phase 0 (CANDOR) blocked on data access (request pending); Phase 2 scenario generator built as no-data infrastructure (engine + T1/T2 harnesses + validation suite, all green). Next: await CANDOR access → T0 real data → threshold → T1.
 *(Update this line at each task/phase boundary.)*
 
 ## Rules of engagement (IMPORTANT)
