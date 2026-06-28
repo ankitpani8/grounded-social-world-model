@@ -14,11 +14,7 @@ Read both if they are not already in context.
 Do not start coding until you know which task (T0/T1/T2/…) is next.
 
 ## Current focus
-**Framework recalibrated — `plan_v2.md` is the framework of record.** Prior Phase 0
-(seamless-interaction, emotion target) recorded as FAIL; NOT being revived. Live
-kill-test: **Phase 0 (CANDOR)** — second-order-belief discriminator (`you_like_me`
-vs first-order-readout null on divergence set). Work order: `briefs/phase0_candor.md`.
-**Current task: T0** (access + assembly). Do NOT start T1 until T0 is reported.
+Phase 0 (CANDOR) — instrument built + fixture-validated; verdict resolver finalized; BLOCKED on CANDOR access (request pending). Next on access: T0 on real data → architect sets divergence threshold → T1.
 *(Update this line at each task/phase boundary.)*
 
 ## Rules of engagement (IMPORTANT)

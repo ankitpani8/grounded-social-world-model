@@ -447,6 +447,19 @@ def main() -> int:
     ap.add_argument("--no-wandb", action="store_true")
     args = ap.parse_args()
 
+    # ── Threshold preflight (before expensive embedding) ─────────────────────
+    if (not args.fixture
+            and args.div_threshold_abs is None
+            and args.div_threshold_quantile is None):
+        print(
+            "[T1] FATAL: on a real run, --div-threshold-abs or "
+            "--div-threshold-quantile is required.  Inspect the T0 "
+            "distribution report, choose an explicit threshold, and log "
+            "the justification in provenance before running T1.",
+            file=sys.stderr,
+        )
+        return 2
+
     # ── Load assembly ─────────────────────────────────────────────────────────
     if args.fixture:
         print("[T1] Using synthetic fixture")
@@ -518,15 +531,14 @@ def main() -> int:
             f"quantile:{args.div_threshold_quantile}→{div_threshold:.3f}"
         )
     else:
-        # Median fallback — valid for fixture smoke-tests; on real data an explicit
-        # threshold must be chosen after inspecting the T0 distribution report.
+        # Fixture only: median fallback — scores are meaningless by design.
+        # Real runs hard-error at preflight (above) before reaching this branch.
         div_threshold = float(np.quantile(div_pool_arr, 0.50)) if len(div_pool_arr) > 0 else 0.0
         div_threshold_method = f"median_fallback:{div_threshold:.3f}"
         print(
             f"[T1] WARNING: no --div-threshold-abs/--div-threshold-quantile specified. "
             f"Using median of pooled per-perspective divergence ({div_threshold:.3f}) "
-            "as fallback.  On real data, choose an explicit threshold from the T0 "
-            "distribution report and log the justification."
+            "as fallback (fixture run — scores are meaningless by design)."
         )
     print(f"[T1] Divergence threshold: {div_threshold:.3f}  method={div_threshold_method}")
 
@@ -628,6 +640,26 @@ def main() -> int:
     cond3  = bool(d_ci.get("ci_hi", 1.0) < 0.6) if discretize else \
              bool(d_ci.get("ci_hi", 1.0) < 0.1)
 
+    # ── Verdict resolver ──────────────────────────────────────────────────────
+    if args.fixture:
+        verdict = "INDETERMINATE — fixture"
+        verdict_note = "Random data; scores are meaningless by design — no real verdict."
+    elif cond1 and cond2 and cond3:
+        verdict = "GRADUATE"
+        verdict_note = "All three kill-criterion conditions met."
+    elif cond1 and cond3 and not cond2:
+        verdict = "FLOOR-ONLY"
+        verdict_note = (
+            "Floor and sanity pass; second-order signal absent on divergence set. "
+            "Affect-not-belief finding — reassess where belief enters."
+        )
+    elif not cond1:
+        verdict = "FAIL"
+        verdict_note = "Floor condition failed — multimodal premise in question."
+    else:
+        verdict = "INDETERMINATE"
+        verdict_note = "Sanity check (d) failed — possible pipeline leakage; do not interpret."
+
     # ── Console summary ───────────────────────────────────────────────────────
     print("\n" + "=" * 80)
     print(f"T1 · Language probe  ({args.n_seeds} seeds, target={args.target})")
@@ -660,12 +692,14 @@ def main() -> int:
         else:
             print(f"{label}  (no divergence-set folds with data)")
     print("-" * 80)
-    print("Kill-criterion conditions (computed — architect renders verdict):")
+    print("Kill-criterion conditions:")
     print(f"  cond1 (floor: probe > strongest of a/b, non-overlapping CIs): {cond1}")
     print(f"  cond2 (test:  probe > c on divergence set, non-overlapping CIs): {cond2}")
     print(f"  cond3 (shuffled at chance): {cond3}")
-    print("=" * 80)
-    print("STOP — no verdict rendered.  Numbers above are NOT interpreted here.")
+    print("-" * 80)
+    print(f"VERDICT: {verdict}")
+    if args.fixture:
+        print("(fixture run — verdict is always INDETERMINATE; scores are meaningless by design)")
 
     # ── Provenance update ─────────────────────────────────────────────────────
     prov = {
@@ -701,8 +735,9 @@ def main() -> int:
             "cond1_probe_beats_strongest_ab_non_overlapping": cond1,
             "cond2_probe_beats_c_on_divergence_non_overlapping": cond2,
             "cond3_shuffled_at_chance": cond3,
-            "note": "Verdict deferred to architect — see briefs/phase0_candor.md",
         },
+        "verdict": verdict,
+        "verdict_note": verdict_note,
         "per_seed":    per_seed,
         "env": {
             "python":   sys.version,
@@ -710,8 +745,6 @@ def main() -> int:
             "numpy":    np.__version__,
         },
         "utc": datetime.datetime.utcnow().isoformat(),
-        # Verdict left null — architect fills this
-        "verdict": None,
     }
 
     write_provenance(PHASE, prov, task=TASK)

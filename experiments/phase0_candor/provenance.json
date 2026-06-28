@@ -628,9 +628,10 @@
       "kill_criterion_conditions": {
         "cond1_probe_beats_strongest_ab_non_overlapping": false,
         "cond2_probe_beats_c_on_divergence_non_overlapping": false,
-        "cond3_shuffled_at_chance": false,
-        "note": "Verdict deferred to architect \u2014 see briefs/phase0_candor.md"
+        "cond3_shuffled_at_chance": false
       },
+      "verdict": "INDETERMINATE \u2014 fixture",
+      "verdict_note": "Random data; scores are meaningless by design \u2014 no real verdict.",
       "per_seed": [
         {
           "seed": 0,
@@ -1293,8 +1294,7 @@
         "platform": "Linux-6.6.87.2-microsoft-standard-WSL2-x86_64-with-glibc2.35",
         "numpy": "2.2.6"
       },
-      "utc": "2026-06-21T05:47:50.927388",
-      "verdict": null
+      "utc": "2026-06-28T10:19:09.188428"
     },
     "T2_audio_probe": null,
     "T3_video_probe": null,

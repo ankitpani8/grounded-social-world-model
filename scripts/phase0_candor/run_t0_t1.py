@@ -31,6 +31,10 @@ def main() -> int:
     ap.add_argument("--n-seeds", type=int, default=5)
     ap.add_argument("--target", default="you_like_me",
                     choices=["you_like_me", "you_are_funny", "you_are_polite"])
+    ap.add_argument("--div-threshold-abs", type=float, default=None,
+                    help="Passed through to T1: absolute Likert-gap threshold")
+    ap.add_argument("--div-threshold-quantile", type=float, default=None,
+                    help="Passed through to T1: quantile of pooled per-perspective divergence")
     ap.add_argument("--no-wandb", action="store_true")
     args = ap.parse_args()
 
@@ -66,6 +70,10 @@ def main() -> int:
                             "--target", args.target]
     if args.fixture:
         t1_extra.append("--fixture")
+    if args.div_threshold_abs is not None:
+        t1_extra += ["--div-threshold-abs", str(args.div_threshold_abs)]
+    if args.div_threshold_quantile is not None:
+        t1_extra += ["--div-threshold-quantile", str(args.div_threshold_quantile)]
 
     rc = _run("t1_language_probe.py", t1_extra)
     if rc != 0:
