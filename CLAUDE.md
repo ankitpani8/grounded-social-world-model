@@ -14,7 +14,7 @@ Read both if they are not already in context.
 Do not start coding until you know which task (T0/T1/T2/…) is next.
 
 ## Current focus
-Phase 0 (CANDOR) blocked on data access (request pending); Phase 2b second-order false-belief battery complete (present-set engine + ice-cream template + SecondOrderOracle/FirstOrderOracle/NoToM three-way separation, all 8 checks green). Next: await CANDOR access → T0 real data → threshold → T1.
+Phase 0 (CANDOR) blocked on data access (request pending); Phase 2 batteries + LLM baseline complete (gemini-2.5-flash: 1st-order false-belief 1.00/1.00 direct/cot, 2nd-order false-belief 0.755/0.855 direct/cot, provenance written); project PAUSED pending CANDOR access.
 *(Update this line at each task/phase boundary.)*
 
 ## Rules of engagement (IMPORTANT)

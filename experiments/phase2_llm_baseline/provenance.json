@@ -1,0 +1,114 @@
+{
+  "task": "phase2c_llm_baseline",
+  "date": "2026-06-29",
+  "model_id": "gemini-2.5-flash",
+  "conditions": [
+    "direct",
+    "cot"
+  ],
+  "temperature": 0.0,
+  "n_target_per_order": 200,
+  "smoke": false,
+  "cache_dir": "/home/ankitpani/projects/grounded-social-world-model/experiments/phase2_llm_baseline/cache",
+  "prompt_templates": {
+    "direct": {
+      "system": "You are answering questions about a short story. Read the story and question carefully, then answer with ONLY the location name \u2014 a single word or short phrase matching exactly one of the possible locations mentioned in the story. Do not explain.",
+      "user_template": "{narration}\n\nQuestion: {question}\n\nPossible locations: {locations}\n\nAnswer (location only):"
+    },
+    "cot": {
+      "system": "You are answering questions about a short story. Read the story and question carefully. Think step by step about what each person knows and believes. Then end your response with exactly the line \"Answer: <location>\" where <location> is a single location name from the story.",
+      "user_template": "{narration}\n\nQuestion: {question}\n\nPossible locations: {locations}\n\nThink step by step, then give your final answer as: Answer: <location>"
+    }
+  },
+  "input_restriction": "Model receives ONLY narration + question text + possible locations. No structured event log, present-sets, or belief annotations.",
+  "results": {
+    "direct": {
+      "first_order": {
+        "all": {
+          "n": 200,
+          "accuracy": 1.0
+        },
+        "false_belief": {
+          "n": 100,
+          "accuracy": 1.0
+        },
+        "true_belief": {
+          "n": 100,
+          "accuracy": 1.0
+        },
+        "perturbation": {
+          "worst_case_accuracy": 1.0,
+          "mean_worst_case": 1.0,
+          "max_degradation_slope": 0.0
+        }
+      },
+      "second_order": {
+        "all": {
+          "n": 200,
+          "accuracy": 0.755
+        },
+        "false_belief": {
+          "n": 200,
+          "accuracy": 0.755
+        },
+        "true_belief": {
+          "n": 0,
+          "accuracy": null
+        },
+        "perturbation": {
+          "worst_case_accuracy": 0.0,
+          "mean_worst_case": 0.1,
+          "max_degradation_slope": 1.0
+        }
+      }
+    },
+    "cot": {
+      "first_order": {
+        "all": {
+          "n": 200,
+          "accuracy": 1.0
+        },
+        "false_belief": {
+          "n": 100,
+          "accuracy": 1.0
+        },
+        "true_belief": {
+          "n": 100,
+          "accuracy": 1.0
+        },
+        "perturbation": {
+          "worst_case_accuracy": 1.0,
+          "mean_worst_case": 1.0,
+          "max_degradation_slope": 0.0
+        }
+      },
+      "second_order": {
+        "all": {
+          "n": 200,
+          "accuracy": 0.855
+        },
+        "false_belief": {
+          "n": 200,
+          "accuracy": 0.855
+        },
+        "true_belief": {
+          "n": 0,
+          "accuracy": null
+        },
+        "perturbation": {
+          "worst_case_accuracy": 0.0,
+          "mean_worst_case": 0.4,
+          "max_degradation_slope": 1.0
+        }
+      }
+    }
+  },
+  "parse_failures": {
+    "direct": [],
+    "cot": []
+  },
+  "call_counts": {
+    "direct": 0,
+    "cot": 0
+  }
+}
