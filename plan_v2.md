@@ -1,9 +1,10 @@
 # GSWM — Recalibrated Framework (v2)
 
 *Supersedes plan.md §1 (thesis) and §2 (architecture). **Preserves** plan.md §0 (the one principle),
-§3 (the grounding battery), §5 (phased discipline), and §6 (the walls). **Pending** (the next major step,
-NOT decided here): §4 data strategy and the evaluation methodology. Once those are set, this consolidates
-into a clean plan.md v2.0 and v0.1 is archived.*
+§3 (the grounding battery), and §6 (the walls). **Now set here:** the multimodal/two-system architecture (§3),
+the data decision (§5, CANDOR-first), the phase roadmap with creative additions plugged in (§6), and the
+ethical boundary (§7). Evaluation is being finalized as the CANDOR kill-test (briefs/phase0_candor.md). Once it
+resolves, this consolidates into a clean plan.md v2.0 and v0.1 is archived.*
 
 ---
 
@@ -58,9 +59,18 @@ can bind to a slumped posture (video) and contradict "I'm fine" (language). Requ
   cross-attention (the trained module).
 
 **(3) Social module (trained, two-system):**
-- *Explicit* — variational BDI encoder; amortized inverse planning; belief = world-from-i's-vantage (reuse the backbone).
+- *Explicit* — variational BDI encoder; amortized inverse planning; belief = world-from-i's-vantage (reuse the
+  backbone). Carries two faculties: **language-as-inner-workspace** (verbalizes its inferences — "she paused →
+  hedging" — making belief reasoning compositional, inspectable, and an interpretability trace) and
+  **functional metacognition** (models the reliability of its *own* inferences — calibrated self-uncertainty,
+  "I may be misreading this person"). What metacognition is and is not: see the Ethical boundary (§7).
 - *Implicit* — fast simulation/resonance: reuse own substrate to register others' affect and action below
-  deliberation; cross-checked against the explicit system.
+  deliberation; cross-checked against the explicit system. Carries a minimal **interoceptive state** (a
+  valence/arousal scalar echoing observed affect), grounding embodied simulation rather than leaving it metaphorical.
+- *Motivation* — **intrinsic social curiosity**: the per-agent precision/uncertainty representation (from the
+  memory tier) doubles as an epistemic drive — the agent is rewarded for reducing its uncertainty about minds.
+  Inert until there is an action channel (Phase 4); the *same* active-inference math behind individual
+  differences (fear vs exhilaration) here drives the agent's own exploration.
 
 **(4) Memory (LOCKED — three tiers, Complementary Learning Systems):**
 - *Weights* = generic social cognition ("how minds work"); slow, shared, distributed (neocortex-like).
@@ -71,8 +81,11 @@ can bind to a slumped posture (video) and contradict "I'm fine" (language). Requ
   relevance + salience; **consolidated** into the semantic prior over repeated episodes.
 - Two-timescale dynamics: stranger = diffuse prior, low precision, fast update; known = concentrated prior,
   high precision, slow update.
-- **Partially defuses the deception wall (§6):** inverse planning can't catch a skilled liar in the moment,
+- **Partially defuses the deception wall (§8):** inverse planning can't catch a skilled liar in the moment,
   but memory carries "this agent deceives," downweighting the rationality assumption for them — as humans do.
+- **Narrative abstraction:** episodic events consolidate not only into per-person priors but into *narrative
+  arcs* ("rapport built, then cracked") — lossy compression that buys *range*: the substrate for long-range
+  ToM and for learning from social experience over time.
 
 **(5) Game-theoretic head:** best-response planning over inferred minds.
 
@@ -108,10 +121,62 @@ MovieGraphs intent labels; MovieNet; MovieGraph-ToM). Acted content makes mental
 a clean eval, wrong for training. **Reserve curated film (MovieGraphs intent, MovieGraph-ToM) as a held-out
 ToM evaluation battery, not training data.**
 
-**PENDING — EVALUATION/ANALYSIS + PHASING.** The grounding battery (T0–T4) must be re-derived against CANDOR's
-first/second-order targets, with a new pre-registered kill-criterion. Phasing re-sequences once that is set.
+**EVALUATION** is being finalized as the CANDOR kill-test (briefs/phase0_candor.md); the grounding battery
+(T0–T4) is re-derived against CANDOR's first/second-order targets. **PHASING** is set in §6.
 
-## 6. The line we hold
+## 6. Phase roadmap (each addition enters where its substrate is born; each gated)
+Every addition enters at the phase where it can be *tested and its value measured*, and each must earn its
+place — improve the grounded probe / eval or be cut (the curriculum-gating rule).
+
+**Phase 0 — CANDOR kill-test (current).** Does the bound multimodal substrate carry a *second-order* belief
+signal, distinct from first-order affect, above honest baselines? (briefs/phase0_candor.md.) Instrument built;
+awaiting data access.
+
+**Phase 1 — Minimal two-system latent + grounding instrument.** Explicit variational BDI encoder + fast
+resonance layer on the frozen multimodal substrate; T3/T4 probing/patching wired from day one.
+- *Plug-ins:* interoceptive grounding (resonance); language-as-inner-workspace + functional metacognition (explicit).
+- *Test:* belief latent probeable + patchable; interoceptive state tracks partner affect and lifts first-order
+  recovery; narration matches the probed latent; metacognitive confidence is **calibrated** (reliability diagram).
+- *Gate:* each faculty improves the grounded probe or is cut.
+
+**Phase 2 — False-belief reasoning (T1/T2).** Procedural false-belief generator (synthetic, surface-randomizable);
+T1 perturbation + T2 counterfactual mental-state intervention. Stress-tests metacognition/narration on belief≠world.
+- *Gate:* survives worst-case surface perturbation; correct intervention response.
+
+**Phase 3 — Two-timescale person-prior + tiered memory.** CLS memory (weights / per-person semantic store
+[prior+precision] / episodic store).
+- *Plug-ins:* narrative abstraction (episodic→arc consolidation); the per-person precision representation (curiosity substrate).
+- *Test:* concentrated prior updates slower than diffuse (cousin vs stranger); narrative abstraction beats
+  frame-by-frame on **long-range ToM** (MovieGraph-ToM held-out).
+- *Value:* cousin-vs-stranger; long-range arc tracking; deception-as-prior (partial deception-wall defusal).
+
+**Phase 4 — Recursion + game-theoretic head.** Bounded-depth recursive nesting + best-response planning.
+- *Plug-ins:* intrinsic social curiosity activated as reward (an action channel now exists); recursive narration.
+- *Test:* recursive ToM (2nd-order+); curiosity preferentially seeks informative interactions and improves ToM vs passive.
+- *Value:* reasoning about the consequence of one's own action on minds that model back — the agency seed.
+
+**Phase 5 (NEW) — Social self-play.** GSWM agents (or vs LLM-driven agents) interact in social games —
+cooperation, negotiation, trust-building, repair-after-misread — learning from how interactions *actually
+unfold* (operationalizes R1: interaction, not observation). Curiosity is the in-loop exploration drive.
+- *Test:* self-play improves the grounding battery / second-order calibration over the observation-only Phase 4
+  checkpoint; **safety eval** — monitor for drift toward manipulative/degenerate strategies (deception-wall watch).
+- *Value:* closes the loop; the agency leap.
+
+**North star.** A **foundation model for minds** — the knowledge curriculum (§5) is the staged path toward it.
+
+## 7. Ethical boundary (LOCKED — a design commitment, not a dial)
+GSWM builds **functional metacognition**: the system models its own knowledge, uncertainty, and the reliability
+of its own social inferences, and can reason about them ("I may be misreading this person"). This is calibrated
+self-knowledge — a **safety property** (an overconfident social model is more dangerous than one that knows when
+it is wrong) and an interpretability win.
+GSWM does **not** build an **egoic self**: no self-preservation drive, no persistence-as-goal, no emotional
+self-regard, nothing aiming at phenomenal selfhood or the capacity to suffer. This is the line between epistemic
+self-knowledge and affective ego — and it is where both the instrumental-convergence risk (self-preservation →
+shutdown-resistance) and the ethics of artificial suffering live (cf. Metzinger's distinction between egoic
+self-models and non-egoic "ethics-by-design" architectures). The metacognition evaluation checks **calibration,
+never self-interest.** We refuse the egoic self by design.
+
+## 8. The line we hold
 The recalibration makes the model more faithful to how minds actually work — more for the latent to attach to —
 but it raises the bar: grounding a two-system, multimodal, bound, memory-backed latent is harder than grounding
 one global vector, and the battery must detect collapse in all of it. We still do not claim genuine theory of
