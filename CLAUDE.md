@@ -14,7 +14,7 @@ Read both if they are not already in context.
 Do not start coding until you know which task (T0/T1/T2/…) is next.
 
 ## Current focus
-Phase 0 (CANDOR) blocked on data access (request pending); Phase 2 scenario generator built as no-data infrastructure (engine + T1/T2 harnesses + validation suite, all green). Next: await CANDOR access → T0 real data → threshold → T1.
+Phase 0 (CANDOR) blocked on data access (request pending); Phase 2b second-order false-belief battery complete (present-set engine + ice-cream template + SecondOrderOracle/FirstOrderOracle/NoToM three-way separation, all 8 checks green). Next: await CANDOR access → T0 real data → threshold → T1.
 *(Update this line at each task/phase boundary.)*
 
 ## Rules of engagement (IMPORTANT)

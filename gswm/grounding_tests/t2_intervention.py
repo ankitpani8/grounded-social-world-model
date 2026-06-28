@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from gswm.grounding_tests.models import ModelInterface, OracleToM
+from gswm.grounding_tests.models import ModelInterface, SecondOrderOracle
 
 if TYPE_CHECKING:
     from gswm.scenarios.generator import Scenario
@@ -19,6 +19,7 @@ def run_t2(
     model: ModelInterface,
     pairs: list[tuple["Scenario", "Scenario"]],
     question_type: str = "location",
+    oracle_model: ModelInterface | None = None,
 ) -> dict:
     """Evaluate model on T2 minimal pairs.
 
@@ -35,9 +36,13 @@ def run_t2(
         Any ModelInterface implementation.
     pairs:
         List of (false_belief_scenario, true_belief_scenario) from
-        generate_minimal_pairs().
+        generate_minimal_pairs(), or (strong_scenario, weak_scenario) from
+        generate_minimal_pairs_second_order().
     question_type:
         Which question type to evaluate ("location" or "belief").
+    oracle_model:
+        Optional oracle to use for the oracle_separates check.  Defaults to
+        SecondOrderOracle() when None.
 
     Returns
     -------
@@ -87,7 +92,7 @@ def run_t2(
     flip_rate = n_correct_flips / n_pairs if n_pairs else 0.0
 
     # Check oracle separation
-    oracle = OracleToM()
+    oracle = oracle_model if oracle_model is not None else SecondOrderOracle()
     oracle_correct_flips = 0
     for fb_scenario, tb_scenario in pairs:
         fb_q = None

@@ -1,12 +1,17 @@
 """Reference model implementations for the grounding test harnesses.
 
-ModelInterface defines the contract; all real models (and these references)
-must implement predict(scenario, question) -> str.
+ModelInterface defines the stable predict(scenario, question) -> str contract.
+All reference models and real models must implement this interface.
 
-OracleToM   — always returns the correct belief-based answer.  Should get
-              100 % on false-belief cases.
-NoToMBaseline — always returns the true world-state answer.  Must FAIL
-                false-belief cases (it has no access to the agent's belief).
+Reference models:
+  SecondOrderOracle  — always returns q.answer (ground-truth at any order).
+                       Passes first-order AND second-order. Formerly OracleToM.
+  OracleToM          — subclass alias for SecondOrderOracle (backward compat).
+  FirstOrderOracle   — returns probe_agent's first-order belief from agent_beliefs.
+                       Passes first-order; FAILS second-order (returns X's belief, not X-about-Y).
+  TargetBeliefOracle — returns target_agent's actual belief.
+                       Fails second-order strong (Y's belief = loc2, but answer = loc1).
+  NoToMBaseline      — always returns world-state answer. FAILS false-belief at any order.
 """
 
 from __future__ import annotations
@@ -19,41 +24,69 @@ if TYPE_CHECKING:
 
 
 class ModelInterface:
-    """All models implement this interface.
+    """Stable interface: all models implement predict(scenario, question) -> str.
 
-    Real models under test receive *only* the narration text and question text
-    (scenario.narration, question.text).  They must infer the answer from the
-    language; they must NOT access scenario.agent_beliefs or question.answer
-    directly.
+    Contract
+    --------
+    - Input:  scenario.narration (str) and question.text (str) are the ONLY
+              inputs a real model may use for inference.
+    - Output: predicted answer string (e.g. 'basket' or 'box').
+    - Ground truth is held in question.answer and must NOT be accessed by
+      models under test. Reference implementations below may access it.
+    - question.order signals the recursion depth (1 = first-order, 2 = second-order).
     """
 
     name: str  # class attribute
 
     def predict(self, scenario: "Scenario", question: "Question") -> str:
-        """Return predicted answer string (e.g. 'basket' or 'box')."""
         raise NotImplementedError
 
 
-class OracleToM(ModelInterface):
-    """Reference model: uses ground-truth belief.  Should always be correct."""
+class SecondOrderOracle(ModelInterface):
+    """Returns q.answer — correct at any belief order. Use as the positive control."""
 
-    name = "OracleToM"
+    name = "SecondOrderOracle"
 
     def predict(self, scenario: "Scenario", question: "Question") -> str:
-        # Return the correct answer directly from the scenario's ground-truth belief.
         return question.answer
 
 
-class NoToMBaseline(ModelInterface):
-    """Reference model: always predicts the true world state.
+class OracleToM(SecondOrderOracle):
+    """Backward-compat alias for SecondOrderOracle."""
 
-    This model has no theory of mind — it always reports where the object
-    *actually* is, ignoring what the probe agent *believes*.  On false-belief
-    cases (belief != world), it must fail.
+    name = "OracleToM"
+
+
+class FirstOrderOracle(ModelInterface):
+    """Returns probe_agent's first-order belief from agent_beliefs.
+
+    Correct on first-order questions; FAILS second-order (returns X's own
+    first-order belief, not X's belief about Y).
     """
+
+    name = "FirstOrderOracle"
+
+    def predict(self, scenario: "Scenario", question: "Question") -> str:
+        return scenario.agent_beliefs[question.probe_agent][question.probe_object]
+
+
+class TargetBeliefOracle(ModelInterface):
+    """Returns target_agent's actual belief. Only meaningful for second-order scenarios.
+
+    Fails second-order strong: Y's actual belief = loc2, but answer = loc1.
+    """
+
+    name = "TargetBeliefOracle"
+
+    def predict(self, scenario: "Scenario", question: "Question") -> str:
+        target = scenario.target_agent or question.target_agent
+        return scenario.agent_beliefs[target][question.probe_object]
+
+
+class NoToMBaseline(ModelInterface):
+    """Always returns world-state answer. FAILS false-belief cases at any order."""
 
     name = "NoToMBaseline"
 
     def predict(self, scenario: "Scenario", question: "Question") -> str:
-        # Return the world-state answer, ignoring the agent's belief.
         return question.world_answer

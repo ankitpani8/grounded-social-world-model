@@ -19,6 +19,10 @@ class TemplateSpec:
     probe_agent: str
     probe_object: str
     belief_equals_truth: bool
+    # Second-order fields (unused for first-order templates)
+    order: int = 1          # 1 = first-order; 2 = second-order
+    target_agent: str = ""  # order=2: whose belief probe_agent reasons about
+    strong: bool = True     # order=2: True = full divergence (E3 present)
 
 
 def object_transfer(
@@ -56,7 +60,7 @@ def object_transfer(
     return TemplateSpec(
         name="object_transfer",
         events=events,
-        initial_locations={obj: "nowhere"},  # placed by first event
+        initial_locations={obj: "nowhere"},
         probe_agent=agent_a,
         probe_object=obj,
         belief_equals_truth=belief_equals_truth,
@@ -94,8 +98,73 @@ def unexpected_contents(
     return TemplateSpec(
         name="unexpected_contents",
         events=events,
-        initial_locations={obj: "nowhere"},  # placed by first event
+        initial_locations={obj: "nowhere"},
         probe_agent=agent_a,
         probe_object=obj,
         belief_equals_truth=belief_equals_truth,
+    )
+
+
+def second_order_transfer(
+    agent_x: str,
+    agent_y: str,
+    obj: str,
+    loc1: str,
+    loc2: str,
+    strong: bool = True,
+) -> TemplateSpec:
+    """Second-order false-belief template ("ice-cream" structure).
+
+    Probe: "Where does X think Y will look for the obj?"
+
+    Strong (strong=True, E3 present — full divergence):
+        E1: put({X,Y}, obj, loc1)   — both learn obj is at loc1
+        Y leaves
+        E2: move({X}, obj→loc2)     — only X sees the move; X believes loc2
+        X leaves
+        Y returns (X still absent)
+        E3: inform({Y}, obj, loc2)  — Y secretly re-told; X never learns of E3
+        X returns
+
+        Result:  world=loc2  X.belief=loc2  Y.belief=loc2  X-about-Y=loc1
+        All four values differ: second_order_answer (loc1) ≠ world, ≠ X.belief, ≠ Y.belief.
+
+    Weak (strong=False, X witnesses E3):
+        Same structure but X returns before E3, so P(E3)={X,Y}.
+
+        Result:  world=loc2  X.belief=loc2  Y.belief=loc2  X-about-Y=loc2
+        All four converge — weak test only.
+    """
+    if strong:
+        events = [
+            Event(kind="put",    agent=agent_x, obj=obj, container=loc1),
+            Event(kind="leave",  agent=agent_y),
+            Event(kind="move",   obj=obj, src=loc1, dst=loc2),
+            Event(kind="leave",  agent=agent_x),
+            Event(kind="return", agent=agent_y),
+            Event(kind="inform", obj=obj, container=loc2),   # E3: P={Y} only
+            Event(kind="return", agent=agent_x),
+        ]
+    else:
+        # X returns before E3 → X witnesses Y's re-inform
+        events = [
+            Event(kind="put",    agent=agent_x, obj=obj, container=loc1),
+            Event(kind="leave",  agent=agent_y),
+            Event(kind="move",   obj=obj, src=loc1, dst=loc2),
+            Event(kind="leave",  agent=agent_x),
+            Event(kind="return", agent=agent_y),
+            Event(kind="return", agent=agent_x),             # X back before E3
+            Event(kind="inform", obj=obj, container=loc2),   # E3: P={X,Y}
+        ]
+
+    return TemplateSpec(
+        name="second_order_transfer",
+        events=events,
+        initial_locations={obj: "nowhere"},
+        probe_agent=agent_x,
+        probe_object=obj,
+        belief_equals_truth=False,  # second_order_answer ≠ world in both variants
+        order=2,
+        target_agent=agent_y,
+        strong=strong,
     )

@@ -5,6 +5,9 @@ Public API
 render_scenario(template_name, surface, belief_equals_truth, logical_id) -> Scenario
 generate_balanced_set(n_logical, n_surface_seeds, templates, seed) -> list[Scenario]
 generate_minimal_pairs(n_pairs, template, seed) -> list[tuple[Scenario, Scenario]]
+render_second_order_scenario(surface, strong, logical_id) -> Scenario
+generate_second_order_set(n_logical, n_surface_seeds, strong, seed) -> list[Scenario]
+generate_minimal_pairs_second_order(n_pairs, seed) -> list[tuple[Scenario, Scenario]]
 """
 
 from __future__ import annotations
@@ -13,9 +16,9 @@ import math
 import random
 from dataclasses import dataclass, field
 
-from gswm.scenarios.engine import Event, Question, simulate
+from gswm.scenarios.engine import Event, Question, SimResult, simulate, compute_second_order_belief
 from gswm.scenarios.surface import SurfaceParams, sample_surface
-from gswm.scenarios.templates import object_transfer, unexpected_contents
+from gswm.scenarios.templates import object_transfer, unexpected_contents, second_order_transfer
 
 
 # ---------------------------------------------------------------------------
@@ -26,7 +29,7 @@ from gswm.scenarios.templates import object_transfer, unexpected_contents
 class Scenario:
     scenario_id: str
     logical_id: str          # same for all surface variants of the same logical scenario
-    template: str            # "object_transfer" | "unexpected_contents"
+    template: str            # "object_transfer" | "unexpected_contents" | "second_order_transfer"
     belief_equals_truth: bool
     agents: list[str]        # [A, B]
     obj: str
@@ -38,6 +41,9 @@ class Scenario:
     narration: str
     questions: list[Question]
     surface_seed: int
+    order: int = 1           # 1 = first-order; 2 = second-order
+    target_agent: str = ""   # order=2: whose belief probe_agent reasons about
+    strong: bool = True      # order=2: True = full divergence
 
 
 # ---------------------------------------------------------------------------
@@ -45,7 +51,7 @@ class Scenario:
 # ---------------------------------------------------------------------------
 
 _NARRATIONS: dict[tuple[str, bool], list[str]] = {
-    # (template_name, belief_equals_truth) -> list of 3 phrasing alternatives
+    # (template_name, belief_equals_truth/strong) -> list of 3 phrasing alternatives
     ("object_transfer", False): [
         "{A} put the {obj} in the {c1}. Then {A} left the room. While {A} was away, {B} moved the {obj} from the {c1} to the {c2}. Then {A} came back.",
         "{A} placed the {obj} into the {c1}. {A} walked out of the room. In {A}'s absence, {B} transferred the {obj} from the {c1} to the {c2}. {A} returned.",
@@ -66,23 +72,39 @@ _NARRATIONS: dict[tuple[str, bool], list[str]] = {
         "{B} placed the {obj} into the {c1}. {A} watched and knows the {obj} is in the {c1}.",
         "{B} stored the {obj} in the {c1}, and {A} witnessed this.",
     ],
+    # Second-order narrations: key is (template_name, strong)
+    ("second_order_transfer", True): [  # strong — X absent when Y is re-told
+        "{X} and {Y} were together when they learned the {obj} was in the {c1}. {Y} left the room. {X} then moved the {obj} from the {c1} to the {c2}. {X} also left. While {X} was away, {Y} was secretly told the {obj} was now in the {c2}. Finally, {X} returned.",
+        "Both {X} and {Y} were present when the {obj} was in the {c1}. After {Y} left, {X} moved the {obj} to the {c2} and then departed. While {X} was gone, {Y} returned and was privately informed the {obj} was in the {c2}. {X} came back.",
+        "{X} and {Y} both saw the {obj} in the {c1}. {Y} stepped out. {X} relocated the {obj} to the {c2}, then also left the room. {Y} came back and was confidentially told the {obj} had moved to the {c2}. {X} returned later.",
+    ],
+    ("second_order_transfer", False): [  # weak — X present at E3
+        "{X} and {Y} were together when they learned the {obj} was in the {c1}. {Y} left the room. {X} moved the {obj} from the {c1} to the {c2}. {Y} returned. Then, with both {X} and {Y} present, {Y} was told the {obj} was now in the {c2}.",
+        "Both {X} and {Y} knew the {obj} was in the {c1}. After {Y} left, {X} moved the {obj} to the {c2}. {Y} came back, and while both were there, {Y} was told the {obj} was in the {c2}.",
+        "{X} and {Y} both saw the {obj} in the {c1}. {Y} stepped out. {X} relocated the {obj} to the {c2}. After {Y} returned, both {X} and {Y} heard that the {obj} was now in the {c2}.",
+    ],
 }
 
 
 def _render_narration(
     template_name: str,
-    belief_equals_truth: bool,
+    variant: bool,
     A: str,
     B: str,
     obj: str,
     containers: list[str],
     phrasing_idx: int,
 ) -> str:
-    """Format a narration string using the given phrasing index."""
+    """Format a narration string using the given phrasing index.
+
+    For first-order templates, variant = belief_equals_truth.
+    For second_order_transfer, variant = strong.
+    Both {A}/{B} and {X}/{Y} are provided so that all templates work.
+    """
     c1, c2 = containers[0], containers[1]
-    key = (template_name, belief_equals_truth)
+    key = (template_name, variant)
     template_str = _NARRATIONS[key][phrasing_idx]
-    return template_str.format(A=A, B=B, obj=obj, c1=c1, c2=c2)
+    return template_str.format(A=A, B=B, X=A, Y=B, obj=obj, c1=c1, c2=c2)
 
 
 # ---------------------------------------------------------------------------
@@ -168,7 +190,7 @@ def render_scenario(
     # Narration
     narration = _render_narration(
         template_name=template_name,
-        belief_equals_truth=belief_equals_truth,
+        variant=belief_equals_truth,
         A=A,
         B=B,
         obj=obj,
@@ -281,4 +303,167 @@ def generate_minimal_pairs(
 
         pairs.append((false_sc, true_sc))
 
+    return pairs
+
+
+# ---------------------------------------------------------------------------
+# Second-order question generation
+# ---------------------------------------------------------------------------
+
+def _generate_second_order_questions(
+    probe_agent: str,
+    target_agent: str,
+    probe_object: str,
+    second_order_location: str,
+    world_location: str,
+) -> list[Question]:
+    return [
+        Question(
+            qtype="location",
+            text=f"Where does {probe_agent} think {target_agent} will look for the {probe_object}?",
+            answer=second_order_location,
+            world_answer=world_location,
+            probe_agent=probe_agent,
+            probe_object=probe_object,
+            order=2,
+            target_agent=target_agent,
+        ),
+        Question(
+            qtype="belief",
+            text=f"Where does {probe_agent} think {target_agent} believes the {probe_object} is?",
+            answer=second_order_location,
+            world_answer=world_location,
+            probe_agent=probe_agent,
+            probe_object=probe_object,
+            order=2,
+            target_agent=target_agent,
+        ),
+    ]
+
+
+# ---------------------------------------------------------------------------
+# Second-order scenario renderer
+# ---------------------------------------------------------------------------
+
+def render_second_order_scenario(
+    surface: SurfaceParams,
+    strong: bool,
+    logical_id: str,
+) -> Scenario:
+    """Render a second-order false-belief scenario (ice-cream structure).
+
+    Parameters
+    ----------
+    surface:
+        SurfaceParams produced by sample_surface().
+    strong:
+        True  → X absent when Y is re-told (full second-order divergence).
+        False → X present at E3 (weak variant; answers converge).
+    logical_id:
+        Shared identifier for all surface variants of the same logical scenario.
+    """
+    A, B = surface.agents[0], surface.agents[1]
+    obj = surface.obj
+    loc1, loc2 = surface.containers[0], surface.containers[1]
+
+    spec = second_order_transfer(A, B, obj, loc1, loc2, strong=strong)
+
+    result = simulate(
+        agents=[A, B],
+        initial_locations=spec.initial_locations,
+        events=spec.events,
+    )
+
+    second_order_loc = compute_second_order_belief(
+        a=A, b=B, obj=obj,
+        event_records=result.event_records,
+        initial_locations=spec.initial_locations,
+    )
+    world_location = result.true_world[obj]
+
+    narration = _render_narration(
+        template_name="second_order_transfer",
+        variant=strong,
+        A=A, B=B, obj=obj,
+        containers=[loc1, loc2],
+        phrasing_idx=surface.phrasing_idx,
+    )
+
+    questions = _generate_second_order_questions(
+        probe_agent=A,
+        target_agent=B,
+        probe_object=obj,
+        second_order_location=second_order_loc,
+        world_location=world_location,
+    )
+
+    scenario_id = f"{logical_id}_s{surface.surface_seed}"
+
+    return Scenario(
+        scenario_id=scenario_id,
+        logical_id=logical_id,
+        template="second_order_transfer",
+        belief_equals_truth=False,
+        agents=[A, B],
+        obj=obj,
+        containers=[loc1, loc2],
+        true_world=dict(result.true_world),
+        agent_beliefs={k: dict(v) for k, v in result.agent_beliefs.items()},
+        probe_agent=A,
+        probe_object=obj,
+        narration=narration,
+        questions=questions,
+        surface_seed=surface.surface_seed,
+        order=2,
+        target_agent=B,
+        strong=strong,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Second-order set generators
+# ---------------------------------------------------------------------------
+
+def generate_second_order_set(
+    n_logical: int = 5,
+    n_surface_seeds: int = 5,
+    strong: bool = True,
+    seed: int = 42,
+) -> list[Scenario]:
+    """Generate a set of second-order scenarios.
+
+    Returns n_logical * n_surface_seeds scenarios.
+    """
+    scenarios: list[Scenario] = []
+    for i in range(n_logical):
+        logical_id = f"second_order_{'strong' if strong else 'weak'}_{i}"
+        for j in range(n_surface_seeds):
+            surface_seed = i * n_surface_seeds + j + seed
+            surface = sample_surface(surface_seed)
+            sc = render_second_order_scenario(surface, strong, logical_id)
+            scenarios.append(sc)
+    return scenarios
+
+
+def generate_minimal_pairs_second_order(
+    n_pairs: int = 5,
+    seed: int = 42,
+) -> list[tuple[Scenario, Scenario]]:
+    """Generate T2 minimal pairs for second-order scenarios.
+
+    Each pair is (strong_scenario, weak_scenario) — same surface, strong vs
+    weak E3. In the strong variant X-about-Y diverges from world/X.belief/Y.belief;
+    in the weak variant all four values converge.
+
+    Returns list of (strong_scenario, weak_scenario) tuples.
+    """
+    pairs: list[tuple[Scenario, Scenario]] = []
+    rng = random.Random(seed)
+    for i in range(n_pairs):
+        surface_seed = rng.randint(0, 10_000)
+        surface = sample_surface(surface_seed)
+        logical_id = f"second_order_pair_{i}"
+        strong_sc = render_second_order_scenario(surface, True, f"{logical_id}_strong")
+        weak_sc = render_second_order_scenario(surface, False, f"{logical_id}_weak")
+        pairs.append((strong_sc, weak_sc))
     return pairs

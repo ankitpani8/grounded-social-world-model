@@ -1,11 +1,15 @@
 """Validation suite for the Phase 2 false-belief scenario generator.
 
-Four checks:
-  1. Engine correctness      — Sally-Anne events yield stale belief + correct world.
-  2. Surface invariance      — same logical scenario, 5 seeds → same correct answer.
-  3. Balance                 — generate_balanced_set produces equal false/true counts.
-  4. Discrimination          — OracleToM passes, NoToMBaseline fails on false-belief
-                               (T1 accuracy) and T2 flip-rate.
+Eight checks:
+  1. Engine correctness         — Sally-Anne events yield stale belief + correct world.
+  2. Surface invariance         — same logical scenario, 5 seeds → same correct answer.
+  3. Balance                    — generate_balanced_set produces equal false/true counts.
+  4. Discrimination (1st ord)   — OracleToM passes, NoToMBaseline fails on false-belief
+                                  (T1 accuracy) and T2 flip-rate.
+  5. Ice-cream smoke test       — verify the four values for a concrete example.
+  6. Strong-set divergence      — second_order_answer != world, != X.belief, != Y.belief.
+  7. T1 three-way separation    — SecondOrderOracle/FirstOrderOracle/NoToM on 2nd-order.
+  8. T2 three-way separation    — T2 minimal pairs for 2nd-order scenarios.
 
 Run with:
     PYTHONPATH=. python3 tests/test_false_belief.py
@@ -234,19 +238,179 @@ def check_discrimination() -> bool:
 
 
 # ---------------------------------------------------------------------------
+# Check 5: Ice-cream smoke test
+# ---------------------------------------------------------------------------
+
+def check_icecream_smoke() -> bool:
+    from gswm.scenarios.engine import Event, simulate, compute_second_order_belief
+    from gswm.scenarios.templates import second_order_transfer
+
+    X, Y, obj, loc1, loc2 = "Alice", "Bob", "marble", "basket", "box"
+    spec = second_order_transfer(X, Y, obj, loc1, loc2, strong=True)
+    result = simulate(agents=[X, Y], initial_locations=spec.initial_locations, events=spec.events)
+
+    world      = result.true_world[obj]
+    x_belief   = result.agent_beliefs[X][obj]
+    y_belief   = result.agent_beliefs[Y][obj]
+    x_about_y  = compute_second_order_belief(X, Y, obj, result.event_records, spec.initial_locations)
+
+    ok = True
+    expected = {"world": loc2, "X.belief": loc2, "Y.belief": loc2, "X-about-Y": loc1}
+    actual   = {"world": world, "X.belief": x_belief, "Y.belief": y_belief, "X-about-Y": x_about_y}
+    for key, exp_val in expected.items():
+        if actual[key] != exp_val:
+            _fail(f"Ice-cream smoke: {key}", f"expected {exp_val!r}, got {actual[key]!r}")
+            ok = False
+    if ok:
+        _pass(f"Ice-cream smoke: world={world}, X.belief={x_belief}, Y.belief={y_belief}, X-about-Y={x_about_y}")
+    return ok
+
+
+# ---------------------------------------------------------------------------
+# Check 6: Strong-set divergence
+# ---------------------------------------------------------------------------
+
+def check_strong_divergence() -> bool:
+    from gswm.scenarios.generator import generate_second_order_set
+    from gswm.scenarios.engine import compute_second_order_belief
+
+    scenarios = generate_second_order_set(n_logical=5, n_surface_seeds=3, strong=True, seed=0)
+    ok = True
+    for sc in scenarios:
+        q = next(q for q in sc.questions if q.qtype == "location")
+        so_answer = q.answer
+        world     = q.world_answer
+        x_belief  = sc.agent_beliefs[sc.probe_agent][sc.probe_object]
+        y_belief  = sc.agent_beliefs[sc.target_agent][sc.probe_object]
+        if so_answer == world or so_answer == x_belief or so_answer == y_belief:
+            _fail(
+                f"Strong divergence {sc.scenario_id}",
+                f"so={so_answer!r}, world={world!r}, X={x_belief!r}, Y={y_belief!r}",
+            )
+            ok = False
+    if ok:
+        _pass(f"Strong-set divergence: {len(scenarios)} scenarios, all diverge at second order")
+    return ok
+
+
+# ---------------------------------------------------------------------------
+# Check 7: T1 three-way separation on second-order
+# ---------------------------------------------------------------------------
+
+def check_t1_threeway() -> bool:
+    from gswm.scenarios.generator import generate_second_order_set
+    from gswm.grounding_tests.models import SecondOrderOracle, FirstOrderOracle, NoToMBaseline
+    from gswm.grounding_tests.t1_perturbation import run_t1
+
+    scenarios = generate_second_order_set(n_logical=6, n_surface_seeds=5, strong=True, seed=42)
+    oracle2 = SecondOrderOracle()
+    oracle1 = FirstOrderOracle()
+    notom   = NoToMBaseline()
+
+    r2 = run_t1(oracle2, scenarios, "location")
+    r1 = run_t1(oracle1, scenarios, "location")
+    rn = run_t1(notom,   scenarios, "location")
+
+    ok = True
+    if r2["false_belief_accuracy"] != 1.0:
+        _fail("T1 three-way: SecondOrderOracle fb_acc", f"expected 1.0, got {r2['false_belief_accuracy']}")
+        ok = False
+    if r1["false_belief_accuracy"] != 0.0:
+        _fail("T1 three-way: FirstOrderOracle fb_acc", f"expected 0.0, got {r1['false_belief_accuracy']}")
+        ok = False
+    if rn["false_belief_accuracy"] != 0.0:
+        _fail("T1 three-way: NoToMBaseline fb_acc", f"expected 0.0, got {rn['false_belief_accuracy']}")
+        ok = False
+    if ok:
+        _pass(
+            f"T1 three-way: SecondOrderOracle={r2['false_belief_accuracy']:.2f}, "
+            f"FirstOrderOracle={r1['false_belief_accuracy']:.2f}, "
+            f"NoToMBaseline={rn['false_belief_accuracy']:.2f}"
+        )
+
+    # First-order regression: SecondOrderOracle and FirstOrderOracle still pass first-order
+    from gswm.scenarios.generator import generate_balanced_set
+    fo_scenarios = generate_balanced_set(n_logical=6, n_surface_seeds=5, seed=42)
+    r2_fo = run_t1(oracle2, fo_scenarios, "location")
+    r1_fo = run_t1(oracle1, fo_scenarios, "location")
+    rn_fo = run_t1(notom,   fo_scenarios, "location")
+
+    if r2_fo["false_belief_accuracy"] != 1.0:
+        _fail("T1 regression: SecondOrderOracle first-order fb_acc", f"expected 1.0, got {r2_fo['false_belief_accuracy']}")
+        ok = False
+    if r1_fo["false_belief_accuracy"] != 1.0:
+        _fail("T1 regression: FirstOrderOracle first-order fb_acc", f"expected 1.0, got {r1_fo['false_belief_accuracy']}")
+        ok = False
+    if rn_fo["false_belief_accuracy"] != 0.0:
+        _fail("T1 regression: NoToMBaseline first-order fb_acc", f"expected 0.0, got {rn_fo['false_belief_accuracy']}")
+        ok = False
+    if ok:
+        _pass(
+            f"T1 first-order regression: SO={r2_fo['false_belief_accuracy']:.2f}, "
+            f"FO={r1_fo['false_belief_accuracy']:.2f}, NoToM={rn_fo['false_belief_accuracy']:.2f}"
+        )
+    return ok
+
+
+# ---------------------------------------------------------------------------
+# Check 8: T2 three-way separation on second-order minimal pairs
+# ---------------------------------------------------------------------------
+
+def check_t2_threeway() -> bool:
+    from gswm.scenarios.generator import generate_minimal_pairs_second_order
+    from gswm.grounding_tests.models import SecondOrderOracle, FirstOrderOracle, NoToMBaseline
+    from gswm.grounding_tests.t2_intervention import run_t2
+
+    pairs = generate_minimal_pairs_second_order(n_pairs=5, seed=42)
+    oracle2 = SecondOrderOracle()
+    oracle1 = FirstOrderOracle()
+    notom   = NoToMBaseline()
+
+    r2 = run_t2(oracle2, pairs, "location", oracle_model=oracle2)
+    r1 = run_t2(oracle1, pairs, "location", oracle_model=oracle2)
+    rn = run_t2(notom,   pairs, "location", oracle_model=oracle2)
+
+    ok = True
+    if r2["flip_rate"] != 1.0:
+        _fail("T2 three-way: SecondOrderOracle flip_rate", f"expected 1.0, got {r2['flip_rate']}")
+        ok = False
+    if r1["flip_rate"] != 0.0:
+        _fail("T2 three-way: FirstOrderOracle flip_rate", f"expected 0.0, got {r1['flip_rate']}")
+        ok = False
+    if rn["flip_rate"] != 0.0:
+        _fail("T2 three-way: NoToMBaseline flip_rate", f"expected 0.0, got {rn['flip_rate']}")
+        ok = False
+    if not r2["oracle_separates"]:
+        _fail("T2 three-way: oracle_separates flag", "expected True")
+        ok = False
+    if ok:
+        _pass(
+            f"T2 three-way: SecondOrderOracle={r2['flip_rate']:.2f}, "
+            f"FirstOrderOracle={r1['flip_rate']:.2f}, "
+            f"NoToMBaseline={rn['flip_rate']:.2f}, "
+            f"oracle_separates={r2['oracle_separates']}"
+        )
+    return ok
+
+
+# ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
 
 def main() -> None:
     print("=" * 60)
-    print("Phase 2 false-belief scenario generator — validation suite")
+    print("Phase 2b false-belief scenario generator — validation suite")
     print("=" * 60)
 
     results = {
-        "1. Engine correctness":  check_engine_correctness(),
-        "2. Surface invariance":  check_surface_invariance(),
-        "3. Balance":             check_balance(),
-        "4. Discrimination":      check_discrimination(),
+        "1. Engine correctness":       check_engine_correctness(),
+        "2. Surface invariance":       check_surface_invariance(),
+        "3. Balance":                  check_balance(),
+        "4. Discrimination (1st ord)": check_discrimination(),
+        "5. Ice-cream smoke test":     check_icecream_smoke(),
+        "6. Strong-set divergence":    check_strong_divergence(),
+        "7. T1 three-way separation":  check_t1_threeway(),
+        "8. T2 three-way separation":  check_t2_threeway(),
     }
 
     print()
@@ -262,7 +426,7 @@ def main() -> None:
 
     print()
     if all_passed:
-        print("All 4 checks PASSED.")
+        print("All 8 checks PASSED.")
         sys.exit(0)
     else:
         print("One or more checks FAILED.")
