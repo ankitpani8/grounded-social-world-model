@@ -3,40 +3,51 @@
 This file auto-loads at session start. Read it, then orient before acting.
 
 ## What this is
-The **Grounded Social World Model (GSWM)** — a falsification-first build fusing a frozen V-JEPA 2 backbone
-with a Bayesian social-latent module. **`plan.md` is the constitution. `CONVENTIONS.md` is the standing rules.**
-Read both if they are not already in context.
+The **Grounded Social World Model (GSWM)** — a falsification-first build fusing frozen foundation-model
+substrates with a Bayesian social-latent module. **`plan_v3.md` is the constitution** (simulation-primary,
+public-data-only, interaction-as-spine). `plan.md` §0/§3/§6 (principle, grounding battery, walls) still
+govern. `CONVENTIONS.md` = standing rules. plan_v2.md/plan.md are archived context, superseded by v3.
+
+## Roles
+A separate architect (Claude chat) writes per-task briefs into `briefs/` and renders all gate verdicts.
+Claude Code implements EXACTLY the named brief, one task per session, then STOPS and reports. Never
+run ahead, never relax a threshold, never interpret fixture scores.
 
 ## Orient before you act (every session)
-1. Read `plan.md` (§0, §2, §3, §5) and `CONVENTIONS.md`.
-2. Read the current phase's work order: `briefs/phase<N>.md`.
-3. Run `git log --oneline -20` and read the latest `experiments/phase<N>/provenance.json` to see where we are.
-Do not start coding until you know which task (T0/T1/T2/…) is next.
+1. Read plan_v3.md (§0, §2, §5–§8) and CONVENTIONS.md.
+2. Read the brief named in your kickoff instruction (briefs/…).
+3. `git log --oneline -20`; read the latest `experiments/*/provenance.json`.
 
 ## Current focus
-Phase 0 (CANDOR) blocked on data access (request pending); Phase 2 batteries + LLM baseline complete (gemini-2.5-flash: 1st-order false-belief 1.00/1.00 direct/cot, 2nd-order false-belief 0.755/0.855 direct/cot, provenance written); project PAUSED pending CANDOR access.
-*(Update this line at each task/phase boundary.)*
+**Phase 0 (SIM)** — the public kill-test: simulated dyads with assigned hidden states + constructed
+divergence; probe frozen language features for second-order belief signal. Work order:
+`briefs/phase0_sim.md`. *(Update this line at each task/phase boundary.)*
+
+## State (as of v3 adoption)
+- CANDOR: DECLINED (institutional gate) — never pursue; data strategy is public-only (plan_v3 §3).
+- Built & validated: CANDOR-probe pipeline (loader now swaps to sim data; probe/baselines/divergence/
+  verdict-resolver all reusable); synthetic false-belief battery, 1st+2nd order, three-way separation
+  proven (`gswm/scenarios/`, stable `predict` interface); Gemini baseline recorded
+  (`experiments/phase2_llm_baseline/`: 1st-order ceiling, 2nd-order 0.755 direct / 0.855 CoT,
+  structural blind spots in worst-case).
+- Prior seamless-interaction Phase 0: permanent FAIL, not revived.
 
 ## Rules of engagement (IMPORTANT)
-- **Gate rule:** do NOT build the next phase until the current phase's kill-criterion passes. Each phase graduates or dies.
-- **One task per session.** Implement only the named task, then **STOP and report.** Do not run ahead.
-- **Pre-registered kill-criteria are locked.** Never relax a threshold after seeing a score. Change thresholds only
-  *before* a run, with the justification logged.
-- **Provenance is canonical:** write `experiments/phase<N>/provenance.json` (committed to git). W&B/HF only mirror it.
-  A claim without a committed provenance record does not count.
-- **Smoke-test locally on a tiny subset (CPU) before any Kaggle GPU run.**
-- **Secrets:** read from the `gswm-secrets` dataset / `~/.gswm-secrets/`. Never commit or print a token value.
-- **Reuse the utilities:** `gswm/tracking.py` (W&B + provenance) and `gswm/storage.py` (HF dual-store + shard resume).
-  Don't reinvent them.
+- **Gate rule:** kill-criteria are PRE-REGISTERED and LOCKED; change only BEFORE a run with logged justification.
+- **One brief per session; STOP at the brief's report-back list.**
+- **Provenance is canonical:** `experiments/<phase>/provenance.json` committed to git; W&B/HF mirror only.
+- **Cheap before expensive:** smoke-test (few samples, CPU) before any bulk run; report cost estimates.
+- **Cache all API calls** by stable keys; re-runs must not re-spend.
+- **Secrets:** `~/.gswm-secrets/` (gemini.txt, wandb.txt, hf.txt). Never print or commit a token.
+- **Reuse `gswm/tracking.py` + `gswm/storage.py`; adapt existing pipeline code, don't rewrite.**
+- Trunk-based on `main`. Kaggle GPU only when a brief says so (T4 via machine_shape; sm≥70 guard).
 
-## Pinned IDs (details in CONVENTIONS.md)
-- Branch per phase: `phase-<N>` (currently `phase-0`).
-- W&B: entity `ankitpani-esade`, project `gswm`, group = phase, job_type = task.
-- HF user `ankitpani`. Features → dataset repo `ankitpani/gswm-seamless-vjepa-feats`. Checkpoints → model repo `ankitpani/gswm-<phase>`.
-- Kaggle user `ankitpani`. Kernels are API-pushed; secrets arrive via the private `gswm-secrets` dataset, not the Secrets UI.
+## Pinned IDs
+GitHub `ankitpani8` · Kaggle `ankitpani` · HF `ankitpani` · W&B entity `ankitpani-esade`, project `gswm`
+(group=phase, job_type=task). Kernels API-pushed; kernel secrets via private dataset `gswm-secrets`.
 
 ## Commands
 ```bash
 pip install -e .                          # importable library
-./kaggle/push.sh kaggle/kernels/<kernel>  # push a kernel, poll, pull output
+./kaggle/push.sh kaggle/kernels/<kernel>  # push a kernel, poll, pull output (GPU phases only)
 ```
