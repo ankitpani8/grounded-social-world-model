@@ -19,9 +19,10 @@ run ahead, never relax a threshold, never interpret fixture scores.
 3. `git log --oneline -20`; read the latest `experiments/*/provenance.json`.
 
 ## Current focus
-**Phase 0 (SIM)** — the public kill-test: simulated dyads with assigned hidden states + constructed
-divergence; probe frozen language features for second-order belief signal. Work order:
-`briefs/phase0_sim.md`. *(Update this line at each task/phase boundary.)*
+**Phase 0 (SIM) — COMPLETE (VERDICT: FAIL).** Probe 1 (A_state ← A-turn embeddings) scored 0.628
+[0.615, 0.641] vs low-level baseline 0.685 [0.659, 0.712] — floor condition not met; substrate does
+not carry first-order attitude signal. cond2=True (Probe 2 > 0 on divergence set), cond3=True.
+Results: `experiments/phase0_sim/`. Architect must render gate verdict and open next brief.
 
 ## State (as of v3 adoption)
 - CANDOR: DECLINED (institutional gate) — never pursue; data strategy is public-only (plan_v3 §3).

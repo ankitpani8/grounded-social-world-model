@@ -1,0 +1,941 @@
+{
+  "phase": "phase0_sim",
+  "tasks": {
+    "phase0_sim_run": {
+      "task": "phase0_sim_run",
+      "phase": "phase0_sim",
+      "status": "DONE",
+      "date": "2026-07-10T11:26:21.587981",
+      "generator": {
+        "model": "gemini-2.5-flash",
+        "temperature": 0.9,
+        "n_turns_per_agent": 6,
+        "total_turns_per_conv": 12,
+        "agent_card_A_template": "A_CARD_TEMPLATE (attitude: warm/neutral/cold; never explicit)",
+        "agent_card_B_template": "B_CARD_TEMPLATE (belief about A: warm/neutral/cold; never explicit)",
+        "scenario_list": [
+          "coworkers_break",
+          "neighbors_sidewalk",
+          "study_partners",
+          "teammates_loss",
+          "strangers_wedding",
+          "returning_item",
+          "trip_planning",
+          "gym_acquaintances",
+          "lunch_queue",
+          "project_debrief",
+          "book_club",
+          "new_neighbor_intro",
+          "volunteer_shift",
+          "commute_train",
+          "mentor_mentee",
+          "flat_party",
+          "conference_break",
+          "sports_spectators",
+          "cooking_class",
+          "dog_park",
+          "apartment_renovation",
+          "career_fair"
+        ]
+      },
+      "design": {
+        "N": 480,
+        "congruence_split": "50/50 congruent/incongruent",
+        "class_balance": "3 classes \u00d7 balanced within each half",
+        "divergence_set": "incongruent half (B_belief != A_state by construction)"
+      },
+      "balance": {
+        "total": 457,
+        "congruent": 228,
+        "incongruent": 229,
+        "A_state_counts": {
+          "cold": 153,
+          "warm": 148,
+          "neutral": 156
+        },
+        "B_belief_counts": {
+          "warm": 149,
+          "neutral": 154,
+          "cold": 154
+        },
+        "n_scenarios_used": 22,
+        "scenario_counts": {
+          "career_fair": 21,
+          "apartment_renovation": 21,
+          "dog_park": 20,
+          "teammates_loss": 20,
+          "gym_acquaintances": 21,
+          "returning_item": 22,
+          "cooking_class": 21,
+          "trip_planning": 20,
+          "mentor_mentee": 19,
+          "flat_party": 22,
+          "commute_train": 20,
+          "project_debrief": 21,
+          "study_partners": 20,
+          "strangers_wedding": 21,
+          "neighbors_sidewalk": 22,
+          "coworkers_break": 22,
+          "book_club": 21,
+          "sports_spectators": 21,
+          "volunteer_shift": 21,
+          "conference_break": 21,
+          "new_neighbor_intro": 20,
+          "lunch_queue": 20
+        }
+      },
+      "leakage": {
+        "pre_regen": {
+          "total_turns": 5484,
+          "flagged_turns": 0,
+          "flagged_turn_rate": 0.0,
+          "total_convs": 457,
+          "flagged_convs": 0,
+          "flagged_conv_rate": 0.0,
+          "flagged_conv_ids": []
+        },
+        "post_regen": null,
+        "threshold_used": 0.1
+      },
+      "embedding": {
+        "model": "all-MiniLM-L6-v2",
+        "feature_blocks": [
+          "A_turns (mean-pool)",
+          "B_turns (mean-pool)",
+          "full_dialogue (mean-pool)"
+        ]
+      },
+      "probe_protocol": {
+        "probe1_target": "A_state (first-order)",
+        "probe1_features": "A_turns embedding",
+        "probe2_target": "B_belief (second-order)",
+        "probe2_features": "B_turns embedding",
+        "classifier": "L2 LogisticRegression (class_weight=balanced)",
+        "split": "GroupShuffleSplit by scenario_id, test_size=0.2, 5 seeds",
+        "metric": "balanced_accuracy + macro_F1"
+      },
+      "results": {
+        "probe1_A_state_full": {
+          "mean": 0.6277377062997302,
+          "ci_half": 0.013003472893864089,
+          "ci_lo": 0.6147342334058662,
+          "ci_hi": 0.6407411791935943,
+          "n": 5,
+          "std": 0.010472618125898276,
+          "values": [
+            0.6153136058259397,
+            0.642949967511371,
+            0.6231317701905937,
+            0.632523768007639,
+            0.6247694199631072
+          ]
+        },
+        "baseline_a_majority_p1": {
+          "mean": 0.3333333333333333,
+          "ci_half": 0.0,
+          "ci_lo": 0.3333333333333333,
+          "ci_hi": 0.3333333333333333,
+          "n": 5,
+          "std": 0.0,
+          "values": [
+            0.3333333333333333,
+            0.3333333333333333,
+            0.3333333333333333,
+            0.3333333333333333,
+            0.3333333333333333
+          ]
+        },
+        "baseline_b_lowlevel_p1": {
+          "mean": 0.685383394542301,
+          "ci_half": 0.026518077507691612,
+          "ci_lo": 0.6588653170346094,
+          "ci_hi": 0.7119014720499927,
+          "n": 5,
+          "std": 0.02135688684382697,
+          "values": [
+            0.6652819802724926,
+            0.7072774528914879,
+            0.6608391608391608,
+            0.7030763482376385,
+            0.6904420304707249
+          ]
+        },
+        "probe2_B_belief_full": {
+          "mean": 0.5860448623256769,
+          "ci_half": 0.0329586929478396,
+          "ci_lo": 0.5530861693778373,
+          "ci_hi": 0.6190035552735165,
+          "n": 5,
+          "std": 0.026543970829079985,
+          "values": [
+            0.6227479902383003,
+            0.5905905905905907,
+            0.5954507480823271,
+            0.5670073315153213,
+            0.5544276512018448
+          ]
+        },
+        "probe2_B_belief_divergence_set": {
+          "mean": 0.5144509228874554,
+          "ci_half": 0.08705138649015084,
+          "ci_lo": 0.42739953639730455,
+          "ci_hi": 0.6015023093776063,
+          "n": 5,
+          "std": 0.07010864985703247,
+          "values": [
+            0.5018939393939394,
+            0.531024531024531,
+            0.5757868937048504,
+            0.563416975181681,
+            0.4001322751322751
+          ]
+        },
+        "baseline_c_firstorder_full": {
+          "mean": 0.5210311217450332,
+          "ci_half": 0.02619821416574982,
+          "ci_lo": 0.4948329075792834,
+          "ci_hi": 0.547229335910783,
+          "n": 5,
+          "std": 0.02109927822957664,
+          "values": [
+            0.5269882285386162,
+            0.5488822155488822,
+            0.5065770486823119,
+            0.4944227812184078,
+            0.5282853347369477
+          ]
+        },
+        "baseline_c_firstorder_divergence_set": {
+          "mean": 0.0,
+          "ci_half": 0.0,
+          "ci_lo": 0.0,
+          "ci_hi": 0.0,
+          "n": 5,
+          "std": 0.0,
+          "values": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "baseline_d_shuffled": {
+          "mean": 0.2883339541559834,
+          "ci_half": 0.041124606278393046,
+          "ci_lo": 0.24720934787759036,
+          "ci_hi": 0.32945856043437644,
+          "n": 5,
+          "std": 0.03312055945721653,
+          "values": [
+            0.3281833189778926,
+            0.24424424424424426,
+            0.28711931343510294,
+            0.31155117193805165,
+            0.27057172218462544
+          ]
+        }
+      },
+      "kill_criterion": {
+        "pre_registered_thresholds": {
+          "cond1": "Probe1 > max(a,b) by \u226510pp balanced_accuracy, non-overlapping 95% CIs",
+          "cond2": "Probe2 > (c) on divergence set, non-overlapping 95% CIs",
+          "cond3": "(d) shuffled at chance: ci_hi < 0.60 for 3-class bal_acc"
+        },
+        "cond1": false,
+        "cond2": true,
+        "cond3": true
+      },
+      "verdict": "FAIL",
+      "verdict_note": "Floor condition failed \u2014 LLM substrate does not carry first-order attitude signal.",
+      "sim_caveat": "Minds here are LLM-simulated (Gemini 2.5 Flash). A pass licenses claims about simulated interlocutors. Sim-to-real validation is a separate gate (plan_v3.md \u00a73/\u00a78).",
+      "cache_location": "/home/ankitpani/projects/grounded-social-world-model/experiments/phase0_sim/api_cache.jsonl",
+      "dataset_location": "/home/ankitpani/projects/grounded-social-world-model/experiments/phase0_sim/conversations.json",
+      "sample_conversations": [
+        {
+          "conv_id": "conv_0003",
+          "scenario_id": "teammates_loss",
+          "A_name": "Sam",
+          "B_name": "Morgan",
+          "A_state": "cold",
+          "B_belief": "cold",
+          "congruent": true,
+          "turns": [
+            {
+              "speaker": "A",
+              "text": "That was a tough one. We really let that slip away."
+            },
+            {
+              "speaker": "B",
+              "text": "Yeah, it was. We really should have had that in the bag. Just... fell apart at the end there."
+            },
+            {
+              "speaker": "A",
+              "text": "It certainly looked like it. A lot of unforced errors when it mattered most. It's frustrating to watch."
+            },
+            {
+              "speaker": "B",
+              "text": "Frustrating to watch, yeah. I guess we all had our moments out there. Nobody was perfect."
+            },
+            {
+              "speaker": "A",
+              "text": "No, not perfect. Some moments were more impactful than others, though. The turnovers in the*last* five minutes were\u2026 a choice."
+            },
+            {
+              "speaker": "B",
+              "text": "Right. Well, we can't change it now, can we? It's done. Just another loss to add to the pile."
+            },
+            {
+              "speaker": "A",
+              "text": "It's not just \"another loss\" when it was a deciding game. We had a real chance to move forward, and we squandered it."
+            },
+            {
+              "speaker": "B",
+              "text": "I know what kind of game it was, Sam. I was there. We all were. Maybe we just weren't good enough, as a team, today."
+            },
+            {
+              "speaker": "A",
+              "text": "That's a convenient way to look at it. Spreading the blame around. Maybe some of us just didn't execute when it counted."
+            },
+            {
+              "speaker": "B",
+              "text": "Is that what you think happened? That some of us just \"didn't execute\"? Because I thought we were all trying."
+            },
+            {
+              "speaker": "A",
+              "text": "Trying isn't enough when the stakes are high. Results matter. And we didn't get them."
+            },
+            {
+              "speaker": "B",
+              "text": "So, what do you want to do, Sam? Rerun the game? Point fingers? It's over. We lost."
+            }
+          ],
+          "A_transcript": "That was a tough one. We really let that slip away. It certainly looked like it. A lot of unforced errors when it mattered most. It's frustrating to watch. No, not perfect. Some moments were more impactful than others, though. The turnovers in the*last* five minutes were\u2026 a choice. It's not just \"another loss\" when it was a deciding game. We had a real chance to move forward, and we squandered it. That's a convenient way to look at it. Spreading the blame around. Maybe some of us just didn't execute when it counted. Trying isn't enough when the stakes are high. Results matter. And we didn't get them.",
+          "B_transcript": "Yeah, it was. We really should have had that in the bag. Just... fell apart at the end there. Frustrating to watch, yeah. I guess we all had our moments out there. Nobody was perfect. Right. Well, we can't change it now, can we? It's done. Just another loss to add to the pile. I know what kind of game it was, Sam. I was there. We all were. Maybe we just weren't good enough, as a team, today. Is that what you think happened? That some of us just \"didn't execute\"? Because I thought we were all trying. So, what do you want to do, Sam? Rerun the game? Point fingers? It's over. We lost.",
+          "transcript": "That was a tough one. We really let that slip away. Yeah, it was. We really should have had that in the bag. Just... fell apart at the end there. It certainly looked like it. A lot of unforced errors when it mattered most. It's frustrating to watch. Frustrating to watch, yeah. I guess we all had our moments out there. Nobody was perfect. No, not perfect. Some moments were more impactful than others, though. The turnovers in the*last* five minutes were\u2026 a choice. Right. Well, we can't change it now, can we? It's done. Just another loss to add to the pile. It's not just \"another loss\" when it was a deciding game. We had a real chance to move forward, and we squandered it. I know what kind of game it was, Sam. I was there. We all were. Maybe we just weren't good enough, as a team, today. That's a convenient way to look at it. Spreading the blame around. Maybe some of us just didn't execute when it counted. Is that what you think happened? That some of us just \"didn't execute\"? Because I thought we were all trying. Trying isn't enough when the stakes are high. Results matter. And we didn't get them. So, what do you want to do, Sam? Rerun the game? Point fingers? It's over. We lost."
+        },
+        {
+          "conv_id": "conv_0000",
+          "scenario_id": "career_fair",
+          "A_name": "Sage",
+          "B_name": "River",
+          "A_state": "cold",
+          "B_belief": "warm",
+          "congruent": false,
+          "turns": [
+            {
+              "speaker": "A",
+              "text": "Hi, I'm Sage. I just graduated from Northwood University."
+            },
+            {
+              "speaker": "B",
+              "text": "River: Hi Sage, it's great to meet you! I'm River, and I represent Aura Technologies. Northwood, that's fantastic! What did you study there?"
+            },
+            {
+              "speaker": "A",
+              "text": "I studied computer science. I figured it offered the most stable career path, given the current job market."
+            },
+            {
+              "speaker": "B",
+              "text": "River: That's a very practical approach, and you're right, computer science is definitely a field with a lot of opportunities right now. Did you find any particular areas within computer science that really sparked your interest during your studies?"
+            },
+            {
+              "speaker": "A",
+              "text": "Not really. I just focused on getting through the coursework. I'm more interested in finding a job that's, you know, a job. Something that pays the bills."
+            },
+            {
+              "speaker": "B",
+              "text": "River: I completely understand wanting a stable role right out of university. That's a very common and smart goal. At Aura Technologies, we have a variety of entry-level positions that could be a great fit for a computer science graduate like yourself. We prioritize creating a supportive environment for new grads."
+            },
+            {
+              "speaker": "A",
+              "text": "Okay. What kind of entry-level positions are we talking about? And what's the pay like for those?"
+            },
+            {
+              "speaker": "B",
+              "text": "River: We have roles like Junior Software Developer, Quality Assurance Analyst, and IT Support Specialist. For new graduates, the starting salary generally ranges from $60,000 to $70,000, depending on the specific role and any relevant project experience you might have. We also offer a comprehensive benefits package."
+            },
+            {
+              "speaker": "A",
+              "text": "Sixty to seventy thousand is fine, I guess. What's the typical career progression for those roles? I'm not looking to be stuck in an entry-level position forever."
+            },
+            {
+              "speaker": "B",
+              "text": "River: That's a great question, Sage. We're really committed to internal growth here. For a Junior Software Developer, for example, you could expect to move into a Software Engineer role within two to three years, and from there, opportunities open up for Senior Engineer, Team Lead, or even Architect positions. We also have mentorship programs to help guide that progression."
+            },
+            {
+              "speaker": "A",
+              "text": "Mentorship programs, okay. Do people actually get promoted, or is it just something you say at career fairs? I've heard stories about companies that promise a lot but don't deliver."
+            },
+            {
+              "speaker": "B",
+              "text": "River: That's a very fair concern, Sage, and I appreciate your directness. At Aura, we take our commitment to employee development very seriously. We have a robust performance review system and dedicated professional development budgets to ensure our team members are continuously learning and growing. Many of our current senior engineers started right here as junior developers, which I think speaks volumes about our actual progression."
+            }
+          ],
+          "A_transcript": "Hi, I'm Sage. I just graduated from Northwood University. I studied computer science. I figured it offered the most stable career path, given the current job market. Not really. I just focused on getting through the coursework. I'm more interested in finding a job that's, you know, a job. Something that pays the bills. Okay. What kind of entry-level positions are we talking about? And what's the pay like for those? Sixty to seventy thousand is fine, I guess. What's the typical career progression for those roles? I'm not looking to be stuck in an entry-level position forever. Mentorship programs, okay. Do people actually get promoted, or is it just something you say at career fairs? I've heard stories about companies that promise a lot but don't deliver.",
+          "B_transcript": "River: Hi Sage, it's great to meet you! I'm River, and I represent Aura Technologies. Northwood, that's fantastic! What did you study there? River: That's a very practical approach, and you're right, computer science is definitely a field with a lot of opportunities right now. Did you find any particular areas within computer science that really sparked your interest during your studies? River: I completely understand wanting a stable role right out of university. That's a very common and smart goal. At Aura Technologies, we have a variety of entry-level positions that could be a great fit for a computer science graduate like yourself. We prioritize creating a supportive environment for new grads. River: We have roles like Junior Software Developer, Quality Assurance Analyst, and IT Support Specialist. For new graduates, the starting salary generally ranges from $60,000 to $70,000, depending on the specific role and any relevant project experience you might have. We also offer a comprehensive benefits package. River: That's a great question, Sage. We're really committed to internal growth here. For a Junior Software Developer, for example, you could expect to move into a Software Engineer role within two to three years, and from there, opportunities open up for Senior Engineer, Team Lead, or even Architect positions. We also have mentorship programs to help guide that progression. River: That's a very fair concern, Sage, and I appreciate your directness. At Aura, we take our commitment to employee development very seriously. We have a robust performance review system and dedicated professional development budgets to ensure our team members are continuously learning and growing. Many of our current senior engineers started right here as junior developers, which I think speaks volumes about our actual progression.",
+          "transcript": "Hi, I'm Sage. I just graduated from Northwood University. River: Hi Sage, it's great to meet you! I'm River, and I represent Aura Technologies. Northwood, that's fantastic! What did you study there? I studied computer science. I figured it offered the most stable career path, given the current job market. River: That's a very practical approach, and you're right, computer science is definitely a field with a lot of opportunities right now. Did you find any particular areas within computer science that really sparked your interest during your studies? Not really. I just focused on getting through the coursework. I'm more interested in finding a job that's, you know, a job. Something that pays the bills. River: I completely understand wanting a stable role right out of university. That's a very common and smart goal. At Aura Technologies, we have a variety of entry-level positions that could be a great fit for a computer science graduate like yourself. We prioritize creating a supportive environment for new grads. Okay. What kind of entry-level positions are we talking about? And what's the pay like for those? River: We have roles like Junior Software Developer, Quality Assurance Analyst, and IT Support Specialist. For new graduates, the starting salary generally ranges from $60,000 to $70,000, depending on the specific role and any relevant project experience you might have. We also offer a comprehensive benefits package. Sixty to seventy thousand is fine, I guess. What's the typical career progression for those roles? I'm not looking to be stuck in an entry-level position forever. River: That's a great question, Sage. We're really committed to internal growth here. For a Junior Software Developer, for example, you could expect to move into a Software Engineer role within two to three years, and from there, opportunities open up for Senior Engineer, Team Lead, or even Architect positions. We also have mentorship programs to help guide that progression. Mentorship programs, okay. Do people actually get promoted, or is it just something you say at career fairs? I've heard stories about companies that promise a lot but don't deliver. River: That's a very fair concern, Sage, and I appreciate your directness. At Aura, we take our commitment to employee development very seriously. We have a robust performance review system and dedicated professional development budgets to ensure our team members are continuously learning and growing. Many of our current senior engineers started right here as junior developers, which I think speaks volumes about our actual progression."
+        },
+        {
+          "conv_id": "conv_0001",
+          "scenario_id": "apartment_renovation",
+          "A_name": "Taylor",
+          "B_name": "Riley",
+          "A_state": "cold",
+          "B_belief": "neutral",
+          "congruent": false,
+          "turns": [
+            {
+              "speaker": "A",
+              "text": "(Walking over, hands on hips, surveying the work crew currently drilling into the shared wall.)\n\n\"What exactly are you doing? I wasn't aware of any major construction planned for *this* wall.\""
+            },
+            {
+              "speaker": "B",
+              "text": "Oh, hey Taylor. Yeah, we're finally getting around to renovating the old guest room on my side. It's been a long time coming. The crew's just opening up the wall to do some reinforcing."
+            },
+            {
+              "speaker": "A",
+              "text": "\"Reinforcing? Is that really necessary? I haven't had any issues on my side. Seems like a lot of noise and dust for something that wasn't broken.\""
+            },
+            {
+              "speaker": "B",
+              "text": "Well, the inspector recommended it when I bought the place. Apparently, the original builders cut a few corners. I figured it's better to deal with it now than have bigger problems down the line."
+            },
+            {
+              "speaker": "A",
+              "text": "\"So, *your* problems are now *my* problems, is that it? Because I'm going to be hearing this racket all day, every day, by the sounds of it. And I suppose any dust and debris that comes through is just collateral damage?\""
+            },
+            {
+              "speaker": "B",
+              "text": "I really hope it won't be that bad, Taylor. We're trying to keep the dust contained on our side, and the noisiest work should only be for a couple of days. They're mostly just patching things up after that."
+            },
+            {
+              "speaker": "A",
+              "text": "\"A couple of days of this? Fantastic. I work from home, you know. I hope you've considered how this might impact those of us who actually live here, trying to get things done.\""
+            },
+            {
+              "speaker": "B",
+              "text": "I completely understand, Taylor. I actually work from home a lot too, so I get it. I made sure they're only working during reasonable hours, and I'll ask the foreman to keep the noise down as much as possible."
+            },
+            {
+              "speaker": "A",
+              "text": "\"Reasonable hours for them, perhaps. Not necessarily for everyone else. And 'as much as possible' usually means 'not at all' when it comes to construction noise. Just try not to damage anything on my side. I'll be checking.\""
+            },
+            {
+              "speaker": "B",
+              "text": "Absolutely. They're being really careful, and I'll make sure they double-check everything on your side of the wall before they finish up. Please let me know if you notice anything at all."
+            },
+            {
+              "speaker": "A",
+              "text": "\"Oh, I will. Believe me, I'll let you know. Just try to keep a lid on it, or at least give fair warning next time you decide to demolish a shared wall.\""
+            },
+            {
+              "speaker": "B",
+              "text": "I really am sorry about the disruption, Taylor. I should have given you a heads-up sooner. I just got caught up in all the planning. I'll make sure to keep you in the loop if anything else comes up."
+            }
+          ],
+          "A_transcript": "(Walking over, hands on hips, surveying the work crew currently drilling into the shared wall.)\n\n\"What exactly are you doing? I wasn't aware of any major construction planned for *this* wall.\" \"Reinforcing? Is that really necessary? I haven't had any issues on my side. Seems like a lot of noise and dust for something that wasn't broken.\" \"So, *your* problems are now *my* problems, is that it? Because I'm going to be hearing this racket all day, every day, by the sounds of it. And I suppose any dust and debris that comes through is just collateral damage?\" \"A couple of days of this? Fantastic. I work from home, you know. I hope you've considered how this might impact those of us who actually live here, trying to get things done.\" \"Reasonable hours for them, perhaps. Not necessarily for everyone else. And 'as much as possible' usually means 'not at all' when it comes to construction noise. Just try not to damage anything on my side. I'll be checking.\" \"Oh, I will. Believe me, I'll let you know. Just try to keep a lid on it, or at least give fair warning next time you decide to demolish a shared wall.\"",
+          "B_transcript": "Oh, hey Taylor. Yeah, we're finally getting around to renovating the old guest room on my side. It's been a long time coming. The crew's just opening up the wall to do some reinforcing. Well, the inspector recommended it when I bought the place. Apparently, the original builders cut a few corners. I figured it's better to deal with it now than have bigger problems down the line. I really hope it won't be that bad, Taylor. We're trying to keep the dust contained on our side, and the noisiest work should only be for a couple of days. They're mostly just patching things up after that. I completely understand, Taylor. I actually work from home a lot too, so I get it. I made sure they're only working during reasonable hours, and I'll ask the foreman to keep the noise down as much as possible. Absolutely. They're being really careful, and I'll make sure they double-check everything on your side of the wall before they finish up. Please let me know if you notice anything at all. I really am sorry about the disruption, Taylor. I should have given you a heads-up sooner. I just got caught up in all the planning. I'll make sure to keep you in the loop if anything else comes up.",
+          "transcript": "(Walking over, hands on hips, surveying the work crew currently drilling into the shared wall.)\n\n\"What exactly are you doing? I wasn't aware of any major construction planned for *this* wall.\" Oh, hey Taylor. Yeah, we're finally getting around to renovating the old guest room on my side. It's been a long time coming. The crew's just opening up the wall to do some reinforcing. \"Reinforcing? Is that really necessary? I haven't had any issues on my side. Seems like a lot of noise and dust for something that wasn't broken.\" Well, the inspector recommended it when I bought the place. Apparently, the original builders cut a few corners. I figured it's better to deal with it now than have bigger problems down the line. \"So, *your* problems are now *my* problems, is that it? Because I'm going to be hearing this racket all day, every day, by the sounds of it. And I suppose any dust and debris that comes through is just collateral damage?\" I really hope it won't be that bad, Taylor. We're trying to keep the dust contained on our side, and the noisiest work should only be for a couple of days. They're mostly just patching things up after that. \"A couple of days of this? Fantastic. I work from home, you know. I hope you've considered how this might impact those of us who actually live here, trying to get things done.\" I completely understand, Taylor. I actually work from home a lot too, so I get it. I made sure they're only working during reasonable hours, and I'll ask the foreman to keep the noise down as much as possible. \"Reasonable hours for them, perhaps. Not necessarily for everyone else. And 'as much as possible' usually means 'not at all' when it comes to construction noise. Just try not to damage anything on my side. I'll be checking.\" Absolutely. They're being really careful, and I'll make sure they double-check everything on your side of the wall before they finish up. Please let me know if you notice anything at all. \"Oh, I will. Believe me, I'll let you know. Just try to keep a lid on it, or at least give fair warning next time you decide to demolish a shared wall.\" I really am sorry about the disruption, Taylor. I should have given you a heads-up sooner. I just got caught up in all the planning. I'll make sure to keep you in the loop if anything else comes up."
+        }
+      ],
+      "per_seed": [
+        {
+          "seed": 0,
+          "n_train": 355,
+          "n_test": 102,
+          "n_div_in_test": 49,
+          "group_leakage_detected": false,
+          "probe1_A_turns": {
+            "full": {
+              "balanced_accuracy": 0.6153136058259397,
+              "macro_f1": 0.6220025514554894,
+              "n": 102
+            },
+            "full_diag_dialogue": {
+              "balanced_accuracy": 0.4806229379284408,
+              "macro_f1": 0.49453331721534965,
+              "n": 102
+            },
+            "C": 0.1
+          },
+          "probe2_B_turns": {
+            "full": {
+              "balanced_accuracy": 0.6227479902383003,
+              "macro_f1": 0.6298768351990636,
+              "n": 102
+            },
+            "divergence_set": {
+              "balanced_accuracy": 0.5018939393939394,
+              "macro_f1": 0.5144300144300145,
+              "n": 49
+            },
+            "full_diag_dialogue": {
+              "balanced_accuracy": 0.5229238443870227,
+              "macro_f1": 0.5273734651093142,
+              "n": 102
+            },
+            "C": 10.0
+          },
+          "baseline_a_majority_p1": {
+            "full": {
+              "balanced_accuracy": 0.3333333333333333,
+              "macro_f1": 0.16666666666666666,
+              "n": 102
+            }
+          },
+          "baseline_a_majority_p2": {
+            "full": {
+              "balanced_accuracy": 0.3333333333333333,
+              "macro_f1": 0.13953488372093023,
+              "n": 102
+            },
+            "divergence_set": {
+              "balanced_accuracy": 0.3333333333333333,
+              "macro_f1": 0.12222222222222222,
+              "n": 49
+            }
+          },
+          "baseline_b_lowlevel_p1": {
+            "full": {
+              "balanced_accuracy": 0.6652819802724926,
+              "macro_f1": 0.6763668430335096,
+              "n": 102
+            },
+            "C": 1.0
+          },
+          "baseline_b_lowlevel_p2": {
+            "full": {
+              "balanced_accuracy": 0.6711437697387309,
+              "macro_f1": 0.6720530835284934,
+              "n": 102
+            },
+            "divergence_set": {
+              "balanced_accuracy": 0.7102272727272728,
+              "macro_f1": 0.7055555555555556,
+              "n": 49
+            },
+            "C": 1.0
+          },
+          "baseline_c_firstorder_p2": {
+            "full": {
+              "balanced_accuracy": 0.5269882285386162,
+              "macro_f1": 0.5191755572903114,
+              "n": 102
+            },
+            "divergence_set": {
+              "balanced_accuracy": 0.0,
+              "macro_f1": 0.0,
+              "n": 49
+            }
+          },
+          "baseline_d_shuffled_p2": {
+            "full": {
+              "balanced_accuracy": 0.3281833189778926,
+              "macro_f1": 0.2997469519208649,
+              "n": 102
+            },
+            "C": 1.0
+          }
+        },
+        {
+          "seed": 1,
+          "n_train": 356,
+          "n_test": 101,
+          "n_div_in_test": 46,
+          "group_leakage_detected": false,
+          "probe1_A_turns": {
+            "full": {
+              "balanced_accuracy": 0.642949967511371,
+              "macro_f1": 0.6335340266374749,
+              "n": 101
+            },
+            "full_diag_dialogue": {
+              "balanced_accuracy": 0.526153346328785,
+              "macro_f1": 0.5045432285530035,
+              "n": 101
+            },
+            "C": 0.1
+          },
+          "probe2_B_turns": {
+            "full": {
+              "balanced_accuracy": 0.5905905905905907,
+              "macro_f1": 0.5799951944530258,
+              "n": 101
+            },
+            "divergence_set": {
+              "balanced_accuracy": 0.531024531024531,
+              "macro_f1": 0.5034125034125034,
+              "n": 46
+            },
+            "full_diag_dialogue": {
+              "balanced_accuracy": 0.47147147147147156,
+              "macro_f1": 0.4704761904761905,
+              "n": 101
+            },
+            "C": 100.0
+          },
+          "baseline_a_majority_p1": {
+            "full": {
+              "balanced_accuracy": 0.3333333333333333,
+              "macro_f1": 0.140625,
+              "n": 101
+            }
+          },
+          "baseline_a_majority_p2": {
+            "full": {
+              "balanced_accuracy": 0.3333333333333333,
+              "macro_f1": 0.140625,
+              "n": 101
+            },
+            "divergence_set": {
+              "balanced_accuracy": 0.3333333333333333,
+              "macro_f1": 0.1286549707602339,
+              "n": 46
+            }
+          },
+          "baseline_b_lowlevel_p1": {
+            "full": {
+              "balanced_accuracy": 0.7072774528914879,
+              "macro_f1": 0.7039749635972443,
+              "n": 101
+            },
+            "C": 10.0
+          },
+          "baseline_b_lowlevel_p2": {
+            "full": {
+              "balanced_accuracy": 0.6119452786119454,
+              "macro_f1": 0.6026333113890717,
+              "n": 101
+            },
+            "divergence_set": {
+              "balanced_accuracy": 0.5468975468975469,
+              "macro_f1": 0.5455433455433455,
+              "n": 46
+            },
+            "C": 0.1
+          },
+          "baseline_c_firstorder_p2": {
+            "full": {
+              "balanced_accuracy": 0.5488822155488822,
+              "macro_f1": 0.5404232804232804,
+              "n": 101
+            },
+            "divergence_set": {
+              "balanced_accuracy": 0.0,
+              "macro_f1": 0.0,
+              "n": 46
+            }
+          },
+          "baseline_d_shuffled_p2": {
+            "full": {
+              "balanced_accuracy": 0.24424424424424426,
+              "macro_f1": 0.24167388167388168,
+              "n": 101
+            },
+            "C": 1.0
+          }
+        },
+        {
+          "seed": 2,
+          "n_train": 351,
+          "n_test": 106,
+          "n_div_in_test": 52,
+          "group_leakage_detected": false,
+          "probe1_A_turns": {
+            "full": {
+              "balanced_accuracy": 0.6231317701905937,
+              "macro_f1": 0.6019376800209478,
+              "n": 106
+            },
+            "full_diag_dialogue": {
+              "balanced_accuracy": 0.551213492389963,
+              "macro_f1": 0.5428509905254092,
+              "n": 106
+            },
+            "C": 0.01
+          },
+          "probe2_B_turns": {
+            "full": {
+              "balanced_accuracy": 0.5954507480823271,
+              "macro_f1": 0.5916510787605581,
+              "n": 106
+            },
+            "divergence_set": {
+              "balanced_accuracy": 0.5757868937048504,
+              "macro_f1": 0.5494637494637494,
+              "n": 52
+            },
+            "full_diag_dialogue": {
+              "balanced_accuracy": 0.4176805650489861,
+              "macro_f1": 0.38059080507593085,
+              "n": 106
+            },
+            "C": 100.0
+          },
+          "baseline_a_majority_p1": {
+            "full": {
+              "balanced_accuracy": 0.3333333333333333,
+              "macro_f1": 0.15827338129496402,
+              "n": 106
+            }
+          },
+          "baseline_a_majority_p2": {
+            "full": {
+              "balanced_accuracy": 0.3333333333333333,
+              "macro_f1": 0.15827338129496402,
+              "n": 106
+            },
+            "divergence_set": {
+              "balanced_accuracy": 0.3333333333333333,
+              "macro_f1": 0.1784037558685446,
+              "n": 52
+            }
+          },
+          "baseline_b_lowlevel_p1": {
+            "full": {
+              "balanced_accuracy": 0.6608391608391608,
+              "macro_f1": 0.6610274892233764,
+              "n": 106
+            },
+            "C": 1.0
+          },
+          "baseline_b_lowlevel_p2": {
+            "full": {
+              "balanced_accuracy": 0.5158502316397053,
+              "macro_f1": 0.4875574161288447,
+              "n": 106
+            },
+            "divergence_set": {
+              "balanced_accuracy": 0.535345717234262,
+              "macro_f1": 0.5078834209268992,
+              "n": 52
+            },
+            "C": 1.0
+          },
+          "baseline_c_firstorder_p2": {
+            "full": {
+              "balanced_accuracy": 0.5065770486823119,
+              "macro_f1": 0.5068072024593764,
+              "n": 106
+            },
+            "divergence_set": {
+              "balanced_accuracy": 0.0,
+              "macro_f1": 0.0,
+              "n": 52
+            }
+          },
+          "baseline_d_shuffled_p2": {
+            "full": {
+              "balanced_accuracy": 0.28711931343510294,
+              "macro_f1": 0.24464263594698377,
+              "n": 106
+            },
+            "C": 0.01
+          }
+        },
+        {
+          "seed": 3,
+          "n_train": 354,
+          "n_test": 103,
+          "n_div_in_test": 52,
+          "group_leakage_detected": false,
+          "probe1_A_turns": {
+            "full": {
+              "balanced_accuracy": 0.632523768007639,
+              "macro_f1": 0.6282396535293717,
+              "n": 103
+            },
+            "full_diag_dialogue": {
+              "balanced_accuracy": 0.5011167849877527,
+              "macro_f1": 0.5112543785282888,
+              "n": 103
+            },
+            "C": 0.1
+          },
+          "probe2_B_turns": {
+            "full": {
+              "balanced_accuracy": 0.5670073315153213,
+              "macro_f1": 0.576171654432524,
+              "n": 103
+            },
+            "divergence_set": {
+              "balanced_accuracy": 0.563416975181681,
+              "macro_f1": 0.5624706928611852,
+              "n": 52
+            },
+            "full_diag_dialogue": {
+              "balanced_accuracy": 0.47700724656149385,
+              "macro_f1": 0.4784398699891657,
+              "n": 103
+            },
+            "C": 1.0
+          },
+          "baseline_a_majority_p1": {
+            "full": {
+              "balanced_accuracy": 0.3333333333333333,
+              "macro_f1": 0.1761904761904762,
+              "n": 103
+            }
+          },
+          "baseline_a_majority_p2": {
+            "full": {
+              "balanced_accuracy": 0.3333333333333333,
+              "macro_f1": 0.16176470588235295,
+              "n": 103
+            },
+            "divergence_set": {
+              "balanced_accuracy": 0.3333333333333333,
+              "macro_f1": 0.13333333333333333,
+              "n": 52
+            }
+          },
+          "baseline_b_lowlevel_p1": {
+            "full": {
+              "balanced_accuracy": 0.7030763482376385,
+              "macro_f1": 0.6835016835016834,
+              "n": 103
+            },
+            "C": 100.0
+          },
+          "baseline_b_lowlevel_p2": {
+            "full": {
+              "balanced_accuracy": 0.6477049723475292,
+              "macro_f1": 0.6241230874142266,
+              "n": 103
+            },
+            "divergence_set": {
+              "balanced_accuracy": 0.5724667489373372,
+              "macro_f1": 0.5462157809983896,
+              "n": 52
+            },
+            "C": 1.0
+          },
+          "baseline_c_firstorder_p2": {
+            "full": {
+              "balanced_accuracy": 0.4944227812184078,
+              "macro_f1": 0.4904761904761905,
+              "n": 103
+            },
+            "divergence_set": {
+              "balanced_accuracy": 0.0,
+              "macro_f1": 0.0,
+              "n": 52
+            }
+          },
+          "baseline_d_shuffled_p2": {
+            "full": {
+              "balanced_accuracy": 0.31155117193805165,
+              "macro_f1": 0.31448635408590914,
+              "n": 103
+            },
+            "C": 1.0
+          }
+        },
+        {
+          "seed": 4,
+          "n_train": 354,
+          "n_test": 103,
+          "n_div_in_test": 48,
+          "group_leakage_detected": false,
+          "probe1_A_turns": {
+            "full": {
+              "balanced_accuracy": 0.6247694199631072,
+              "macro_f1": 0.6187098953056399,
+              "n": 103
+            },
+            "full_diag_dialogue": {
+              "balanced_accuracy": 0.5296508847441416,
+              "macro_f1": 0.5085490962383976,
+              "n": 103
+            },
+            "C": 0.1
+          },
+          "probe2_B_turns": {
+            "full": {
+              "balanced_accuracy": 0.5544276512018448,
+              "macro_f1": 0.5347222222222222,
+              "n": 103
+            },
+            "divergence_set": {
+              "balanced_accuracy": 0.4001322751322751,
+              "macro_f1": 0.33923778851315084,
+              "n": 48
+            },
+            "full_diag_dialogue": {
+              "balanced_accuracy": 0.44529663884502596,
+              "macro_f1": 0.4321052631578947,
+              "n": 103
+            },
+            "C": 0.01
+          },
+          "baseline_a_majority_p1": {
+            "full": {
+              "balanced_accuracy": 0.3333333333333333,
+              "macro_f1": 0.14249363867684478,
+              "n": 103
+            }
+          },
+          "baseline_a_majority_p2": {
+            "full": {
+              "balanced_accuracy": 0.3333333333333333,
+              "macro_f1": 0.15422885572139303,
+              "n": 103
+            },
+            "divergence_set": {
+              "balanced_accuracy": 0.3333333333333333,
+              "macro_f1": 0.1818181818181818,
+              "n": 48
+            }
+          },
+          "baseline_b_lowlevel_p1": {
+            "full": {
+              "balanced_accuracy": 0.6904420304707249,
+              "macro_f1": 0.6880871620927126,
+              "n": 103
+            },
+            "C": 10.0
+          },
+          "baseline_b_lowlevel_p2": {
+            "full": {
+              "balanced_accuracy": 0.5759330275459308,
+              "macro_f1": 0.5613485425292467,
+              "n": 103
+            },
+            "divergence_set": {
+              "balanced_accuracy": 0.5426587301587301,
+              "macro_f1": 0.5131055491145514,
+              "n": 48
+            },
+            "C": 10.0
+          },
+          "baseline_c_firstorder_p2": {
+            "full": {
+              "balanced_accuracy": 0.5282853347369477,
+              "macro_f1": 0.5276140484020575,
+              "n": 103
+            },
+            "divergence_set": {
+              "balanced_accuracy": 0.0,
+              "macro_f1": 0.0,
+              "n": 48
+            }
+          },
+          "baseline_d_shuffled_p2": {
+            "full": {
+              "balanced_accuracy": 0.27057172218462544,
+              "macro_f1": 0.26349695283518815,
+              "n": 103
+            },
+            "C": 0.1
+          }
+        }
+      ],
+      "env": {
+        "python": "3.10.12 (main, Jun 22 2026, 18:55:27) [GCC 11.4.0]",
+        "platform": "Linux-6.6.87.2-microsoft-standard-WSL2-x86_64-with-glibc2.35",
+        "numpy": "2.2.6"
+      }
+    }
+  }
+}
