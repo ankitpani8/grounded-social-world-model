@@ -43,6 +43,7 @@ Phase 0 (SIM): premise SUPPORTED (non-gated, e5-mistral diagnostic); next = data
 - **Cache all API calls** by stable keys; re-runs must not re-spend.
 - **Secrets:** `~/.gswm-secrets/` (gemini.txt, wandb.txt, hf.txt). Never print or commit a token.
 - **Reuse `gswm/tracking.py` + `gswm/storage.py`; adapt existing pipeline code, don't rewrite.**
+- **Git: work on `main` directly (trunk-based).** Do not create feature branches. If a branch is created accidentally, it is Claude Code's responsibility to merge/rebase it back to main before the session ends.
 - Trunk-based on `main`. Kaggle GPU only when a brief says so (T4 via machine_shape; sm≥70 guard).
 
 ## Pinned IDs
