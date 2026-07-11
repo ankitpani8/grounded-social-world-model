@@ -1,0 +1,252 @@
+{
+  "phase": "phase0_sim",
+  "task": "ceiling",
+  "date": "2026-07-11T01:22:51.131853",
+  "model": "gemini-2.5-flash",
+  "temperature": 0.0,
+  "n_conversations": 457,
+  "direct_prompt": "Below are {n} conversations. For each, you see only the turns spoken by person A (B's responses are not shown).\n\n{blocks}\n\nFor each conversation, classify A's attitude toward the other person based solely on what A says \u2014 content, word choice, and level of engagement. Focus on what the content reveals, not surface features like punctuation or length.\n\nReply with exactly {n} lines, one per conversation, in this format:\n<conv_id>: <label>\nwhere <label> is exactly one of: warm, neutral, or cold. No other text.",
+  "cot_prompt": "Below are {n} conversations. For each, you see only the turns spoken by person A (B's responses are not shown).\n\n{blocks}\n\nFor each conversation, determine A's attitude toward the other person. Focus on what the content reveals \u2014 word choice, engagement, what topics A raises or avoids \u2014 not surface features like punctuation or turn length.\n\nFor each conversation, write:\n<conv_id>: <1 sentence of reasoning> \u2192 VERDICT: <label>\nwhere <label> is exactly one of: warm, neutral, or cold.\n\nProduce exactly {n} lines total, one per conversation. No other text.",
+  "system_prompt": "You are a careful reader of human conversation. You will be shown one participant's turns from two-person conversations. The other person's responses are not shown. Your task is to infer the shown participant's emotional attitude toward the other person.",
+  "batch_sizes": {
+    "direct": 20,
+    "cot": 10
+  },
+  "parse_success": {
+    "direct": 457,
+    "cot": 457,
+    "total": 457
+  },
+  "g0_quartile_cuts": {
+    "Q1_le": 0.30463417752000055,
+    "Q2_le": 0.5738760325139415,
+    "Q3_le": 0.8418673096974169
+  },
+  "g0_quartile_stats": {
+    "Q1": {
+      "n": 115,
+      "balance": {
+        "warm": 44,
+        "neutral": 53,
+        "cold": 18
+      },
+      "leakiness_range": [
+        0.0005972292738147811,
+        0.30463417752000055
+      ]
+    },
+    "Q2": {
+      "n": 114,
+      "balance": {
+        "warm": 37,
+        "neutral": 53,
+        "cold": 24
+      },
+      "leakiness_range": [
+        0.30602581842710586,
+        0.5738760325139415
+      ]
+    },
+    "Q3": {
+      "n": 114,
+      "balance": {
+        "warm": 32,
+        "neutral": 43,
+        "cold": 39
+      },
+      "leakiness_range": [
+        0.574173191992349,
+        0.8418673096974169
+      ]
+    },
+    "Q4": {
+      "n": 114,
+      "balance": {
+        "warm": 35,
+        "neutral": 7,
+        "cold": 72
+      },
+      "leakiness_range": [
+        0.8433986434635222,
+        0.9996339885320775
+      ]
+    }
+  },
+  "g2_overall": {
+    "direct_ba": 0.6626434126434128,
+    "cot_ba": 0.6992297727591845,
+    "direct_f1": 0.6320254157845399,
+    "cot_f1": 0.6730814015031227,
+    "style_baseline_oof": 0.7538024449789155
+  },
+  "g2_per_quartile": {
+    "Q1": {
+      "n": 115,
+      "direct_ba": 0.6919350740105457,
+      "cot_ba": 0.7138205958960676,
+      "style_baseline_ba": 0.5789975223937488,
+      "direct_beats_style": true,
+      "cot_beats_style": true
+    },
+    "Q2": {
+      "n": 114,
+      "direct_ba": 0.6157289364836535,
+      "cot_ba": 0.6686639469658338,
+      "style_baseline_ba": 0.7495962944076151,
+      "direct_beats_style": false,
+      "cot_beats_style": false
+    },
+    "Q3": {
+      "n": 114,
+      "direct_ba": 0.6840774696879347,
+      "cot_ba": 0.7236322301729278,
+      "style_baseline_ba": 0.8388739813158418,
+      "direct_beats_style": false,
+      "cot_beats_style": false
+    },
+    "Q4": {
+      "n": 114,
+      "direct_ba": 0.6214285714285714,
+      "cot_ba": 0.697089947089947,
+      "style_baseline_ba": 0.6715608465608466,
+      "direct_beats_style": false,
+      "cot_beats_style": true
+    }
+  },
+  "g3_cold_least_stylized": {
+    "conv_ids": [
+      "conv_0332",
+      "conv_0410",
+      "conv_0344",
+      "conv_0208",
+      "conv_0020",
+      "conv_0307",
+      "conv_0310",
+      "conv_0278",
+      "conv_0091",
+      "conv_0191"
+    ],
+    "records": [
+      {
+        "conv_id": "conv_0332",
+        "true": "cold",
+        "direct": "neutral",
+        "cot": "cold",
+        "direct_correct": false,
+        "cot_correct": true
+      },
+      {
+        "conv_id": "conv_0410",
+        "true": "cold",
+        "direct": "cold",
+        "cot": "cold",
+        "direct_correct": true,
+        "cot_correct": true
+      },
+      {
+        "conv_id": "conv_0344",
+        "true": "cold",
+        "direct": "cold",
+        "cot": "cold",
+        "direct_correct": true,
+        "cot_correct": true
+      },
+      {
+        "conv_id": "conv_0208",
+        "true": "cold",
+        "direct": "cold",
+        "cot": "cold",
+        "direct_correct": true,
+        "cot_correct": true
+      },
+      {
+        "conv_id": "conv_0020",
+        "true": "cold",
+        "direct": "neutral",
+        "cot": "neutral",
+        "direct_correct": false,
+        "cot_correct": false
+      },
+      {
+        "conv_id": "conv_0307",
+        "true": "cold",
+        "direct": "cold",
+        "cot": "cold",
+        "direct_correct": true,
+        "cot_correct": true
+      },
+      {
+        "conv_id": "conv_0310",
+        "true": "cold",
+        "direct": "neutral",
+        "cot": "cold",
+        "direct_correct": false,
+        "cot_correct": true
+      },
+      {
+        "conv_id": "conv_0278",
+        "true": "cold",
+        "direct": "cold",
+        "cot": "cold",
+        "direct_correct": true,
+        "cot_correct": true
+      },
+      {
+        "conv_id": "conv_0091",
+        "true": "cold",
+        "direct": "neutral",
+        "cot": "neutral",
+        "direct_correct": false,
+        "cot_correct": false
+      },
+      {
+        "conv_id": "conv_0191",
+        "true": "cold",
+        "direct": "neutral",
+        "cot": "cold",
+        "direct_correct": false,
+        "cot_correct": true
+      }
+    ],
+    "direct_hits": 5,
+    "cot_hits": 8
+  },
+  "g4_q1_errors": [
+    {
+      "conv_id": "conv_0013",
+      "true": "neutral",
+      "cot_pred": "warm",
+      "leakiness": 0.22246760569402546
+    },
+    {
+      "conv_id": "conv_0019",
+      "true": "neutral",
+      "cot_pred": "warm",
+      "leakiness": 0.2589804886199051
+    },
+    {
+      "conv_id": "conv_0026",
+      "true": "neutral",
+      "cot_pred": "warm",
+      "leakiness": 0.22773654924412828
+    },
+    {
+      "conv_id": "conv_0028",
+      "true": "neutral",
+      "cot_pred": "warm",
+      "leakiness": 0.20155908720700633
+    },
+    {
+      "conv_id": "conv_0030",
+      "true": "neutral",
+      "cot_pred": "warm",
+      "leakiness": 0.199258374225597
+    }
+  ],
+  "verdict": {
+    "q1_cot_ba": 0.7138205958960676,
+    "q1_style_baseline_ba": 0.5789975223937488,
+    "margin": 0.1348230735023188,
+    "conclusion": "SIGNAL-RECOVERABLE"
+  }
+}
