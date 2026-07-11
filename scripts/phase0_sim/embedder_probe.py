@@ -18,6 +18,20 @@ Run: python scripts/phase0_sim/embedder_probe.py
 from __future__ import annotations
 
 import json
+import numpy as _np_
+
+
+class _NpEncoder(json.JSONEncoder):
+    def default(self, obj):
+        if isinstance(obj, (_np_.integer,)): return int(obj)
+        if isinstance(obj, (_np_.floating,)): return float(obj)
+        if isinstance(obj, (_np_.bool_,)): return bool(obj)
+        if isinstance(obj, _np_.ndarray): return obj.tolist()
+        return super().default(obj)
+
+import json as _json_orig
+_dumps = lambda obj, **kw: _json_orig.dumps(obj, cls=_NpEncoder, **kw)
+
 import math
 import time
 from pathlib import Path
@@ -94,8 +108,12 @@ def select_C(X_tr, y_tr, g_tr, seed):
     return max(scores, key=lambda c: float(np.mean(scores[c])))
 
 
-def run_probe(X, y, groups, n_seeds=N_SEEDS, return_preds=False):
-    """GroupShuffleSplit probe, ≥5 seeds, bal-acc + macro-F1 + 95% CI."""
+def run_probe(X, y, groups, n_seeds=N_SEEDS, return_preds=False, fast=False):
+    """GroupShuffleSplit probe, ≥5 seeds, bal-acc + macro-F1 + 95% CI.
+
+    fast=True skips inner C-grid CV and uses saga solver with fixed C=1.0;
+    used for non-primary, non-gated reads (completeness, controls, slope).
+    """
     seed_accs, seed_f1s, seed_preds = [], [], []
     for seed in range(n_seeds):
         gss = GroupShuffleSplit(n_splits=1, test_size=TEST_SIZE, random_state=seed)
@@ -105,9 +123,16 @@ def run_probe(X, y, groups, n_seeds=N_SEEDS, return_preds=False):
             continue
         if len(np.unique(y[tr])) < 2:
             continue
-        C = select_C(X[tr], y[tr], groups[tr], seed)
+        if fast:
+            C = 1.0
+            solver = "saga"
+            n_iter = 500
+        else:
+            C = select_C(X[tr], y[tr], groups[tr], seed)
+            solver = "lbfgs"
+            n_iter = LR_ITER
         sc = StandardScaler().fit(X[tr])
-        clf = LogisticRegression(C=C, solver="lbfgs", max_iter=LR_ITER,
+        clf = LogisticRegression(C=C, solver=solver, max_iter=n_iter,
                                   class_weight="balanced", random_state=seed)
         clf.fit(sc.transform(X[tr]), y[tr])
         yhat = clf.predict(sc.transform(X[te]))
@@ -160,14 +185,17 @@ def main():
     # Labels
     y_3way = np.array([STATE_TO_INT[s] for s in A_states], dtype=np.int64)
     y_cold = (A_states == "cold").astype(np.int64)           # cold=1 vs not-cold=0
-    y_warm = (A_states == "warm").astype(np.int64)
-    # warm vs neutral (exclude cold)
-    wn_mask = A_states != "cold"
+    # warm vs neutral: exclude cold rows, then binary warm=1/neutral=0
+    wn_mask = (A_states != "cold")                           # (457,) bool
+    X_wn    = X_emb[wn_mask]
     y_wn    = (A_states[wn_mask] == "warm").astype(np.int64)
+    g_wn    = groups[wn_mask]
 
     # Quartile masks
     q_masks = {q: (quartile == q) for q in range(4)}   # 0=Q1..3=Q4
     print(f"Q1 n={q_masks[0].sum()}  Q2={q_masks[1].sum()}  Q3={q_masks[2].sum()}  Q4={q_masks[3].sum()}")
+    q1    = q_masks[0]
+    q1_wn = q1[wn_mask]                                     # Q1 within warm+neutral subset
 
     results = {}
 
@@ -175,8 +203,7 @@ def main():
     print("\n=== PRIMARY: residualized cold-vs-not-cold ===")
     X_resid = residualize(X_emb, X_style)
 
-    # Q1 subset
-    q1 = q_masks[0]
+    # Q1 subset (q1 already defined above from q_masks[0])
     r_resid_q1_cold = run_probe(X_resid[q1], y_cold[q1], groups[q1])
     print(f"  Q1 residualized cold-vs-not-cold: {fmt(r_resid_q1_cold)}")
     beats_chance_q1 = ci_separates_from(r_resid_q1_cold["ba"], CHANCE_BINARY)
@@ -225,14 +252,14 @@ def main():
 
     # ── E2c: Completeness — 3-way + warm-vs-neutral ─────────────────────────────
     print("\n=== COMPLETENESS (not gated, data muddy): 3-way + warm-vs-neutral ===")
-    r_3way_q1  = run_probe(X_emb[q1], y_3way[q1], groups[q1])
-    r_3way_all = run_probe(X_emb, y_3way, groups)
+    print("  [fast=True: fixed C=1.0, saga solver — secondary/non-gated reads]")
+    r_3way_q1  = run_probe(X_emb[q1], y_3way[q1], groups[q1], fast=True)
+    r_3way_all = run_probe(X_emb, y_3way, groups, fast=True)
     print(f"  3-way Q1:  {fmt(r_3way_q1)}")
     print(f"  3-way All: {fmt(r_3way_all)}")
 
-    wn_q1 = q1 & wn_mask
-    r_wn_q1  = run_probe(X_emb[wn_q1], y_wn[wn_mask & q1], groups[wn_q1])
-    r_wn_all = run_probe(X_emb[wn_mask], y_wn, groups[wn_mask])
+    r_wn_q1  = run_probe(X_wn[q1_wn], y_wn[q1_wn], g_wn[q1_wn], fast=True)
+    r_wn_all = run_probe(X_wn, y_wn, g_wn, fast=True)
     print(f"  warm-vs-neutral Q1:  {fmt(r_wn_q1)}")
     print(f"  warm-vs-neutral All: {fmt(r_wn_all)}")
 
@@ -246,15 +273,15 @@ def main():
     # ── E2d: Controls ──────────────────────────────────────────────────────────
     print("\n=== CONTROLS ===")
     # Style baseline: probe style features only, cold-vs-not-cold, Q1
-    r_style_q1  = run_probe(X_style[q1], y_cold[q1], groups[q1])
-    r_style_all = run_probe(X_style, y_cold, groups)
+    r_style_q1  = run_probe(X_style[q1], y_cold[q1], groups[q1], fast=True)
+    r_style_all = run_probe(X_style, y_cold, groups, fast=True)
     print(f"  Style baseline Q1 cold-vs-not-cold: {fmt(r_style_q1)}  (expect ≈0.58)")
     print(f"  Style baseline All cold-vs-not-cold: {fmt(r_style_all)}")
 
     # Shuffled labels
     rng = np.random.default_rng(0)
     y_shuffled = rng.permutation(y_cold)
-    r_shuffled = run_probe(X_emb, y_shuffled, groups)
+    r_shuffled = run_probe(X_emb, y_shuffled, groups, fast=True)
     print(f"  Shuffled labels (must be ≈0.50): {fmt(r_shuffled)}")
 
     results["controls"] = {
@@ -269,7 +296,7 @@ def main():
     per_q = {}
     for q in range(4):
         mask = q_masks[q]
-        r = run_probe(X_emb[mask], y_cold[mask], groups[mask])
+        r = run_probe(X_emb[mask], y_cold[mask], groups[mask], fast=True)
         ba = r["ba"]["mean"]
         per_q[f"Q{q+1}"] = r["ba"]
         slope_results[f"Q{q+1}"] = ba
@@ -378,7 +405,7 @@ def main():
         "results": results,
     }
     prov_path = OUT_DIR / "probe_provenance.json"
-    prov_path.write_text(json.dumps(prov, indent=2))
+    prov_path.write_text(_dumps(prov, indent=2))
     print(f"\nProvenance written: {prov_path}")
 
 
