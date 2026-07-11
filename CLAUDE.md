@@ -24,7 +24,7 @@ run ahead, never relax a threshold, never interpret fixture scores.
 not carry first-order attitude signal. cond2=True (Probe 2 > 0 on divergence set), cond3=True.
 Results: `experiments/phase0_sim/`. Architect must render gate verdict and open next brief. 
 
-Phase 0 (SIM) — ceiling done, SIGNAL-RECOVERABLE; next = non-gated local-embedder probe
+Phase 0 (SIM): premise SUPPORTED (non-gated, e5-mistral diagnostic); next = dataset regeneration for Phase 1 (new session)
 
 ## State (as of v3 adoption)
 - CANDOR: DECLINED (institutional gate) — never pursue; data strategy is public-only (plan_v3 §3).

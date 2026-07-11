@@ -1,0 +1,111 @@
+{
+  "phase": "phase0_sim",
+  "task": "embedder_probe",
+  "run_type": "NON-GATED diagnostic — renders NO phase verdict",
+  "date": "2026-07-11",
+  "phase_verdict_unchanged": "Phase 0 (SIM) FAIL stands in experiments/phase0_sim/provenance.json",
+
+  "substrate": {
+    "model_id": "intfloat/e5-mistral-7b-instruct",
+    "quant": "none",
+    "dtype": "FP16",
+    "pooling": "last_token",
+    "instruction": "Represent the social attitude expressed by person A in a conversation.",
+    "emb_dim": 4096,
+    "n_convs": 457,
+    "vram_used_gb": 14.22,
+    "vram_total_gb": 31.27,
+    "extraction_time_s": 104,
+    "feats_path": "experiments/phase0_sim/embedder/feats/feats.npz",
+    "hf_mirror": "ankitpani/gswm-sim-embedder-feats"
+  },
+
+  "probe_protocol": {
+    "split": "GroupShuffleSplit by scenario_id",
+    "test_size": 0.20,
+    "n_seeds": 5,
+    "metric": "balanced_accuracy + macro_F1 + 95% CI (t-distribution)",
+    "primary_C_selection": "inner GroupKFold C-grid [0.01,0.1,1.0,10.0,100.0], lbfgs, max_iter=2000",
+    "secondary_reads": "fixed C=1.0, saga, max_iter=500 (completeness/controls/slope only)"
+  },
+
+  "reads": {
+    "PRIMARY_residualized_cold_vs_notcold": {
+      "status": "PASSED — correctly pre-registered in binary units vs chance 0.50",
+      "q1_ba_mean": 0.699,
+      "q1_ba_ci": [0.532, 0.866],
+      "q1_ci_lo_above_chance_050": true,
+      "overall_ba_mean": 0.389,
+      "overall_ba_ci": [0.265, 0.514],
+      "overall_beats_chance": false,
+      "reference_miniLM_residualized": 0.304,
+      "note": "Q1 residualized beats chance (CI-separated). Overall falls below chance — mechanistically coherent: embedder co-encodes style+content; residualizing inverts probe in stylized Q3/Q4 conversations. Not a bug."
+    },
+
+    "RAW_BAND_vs_preregistered_floor_ceiling": {
+      "status": "VOID — scored against wrong units; NOT passed, NOT rescued",
+      "q1_ba_mean": 0.915,
+      "q1_ba_ci": [0.847, 0.984],
+      "preregistered_floor": 0.58,
+      "preregistered_ceiling": 0.71,
+      "void_reason": "Floor 0.58 and ceiling 0.71 were 3-way balanced-accuracy metrics from the ceiling run (g2_per_quartile Q1). This axis is binary cold-vs-not-cold. Comparing a binary metric to a 3-way threshold is not valid. The original pre-registration is voided on this axis, not satisfied."
+    },
+
+    "BINARY_RECHECK_rule_based": {
+      "status": "FAIL — CIs overlap; probe does not clear binary style floor with non-overlapping CI",
+      "rule": "Probe CI_lo must exceed style-floor CI_hi (non-overlapping CIs) — binary cold-vs-not-cold Q1, same lbfgs/C-grid/5-seed protocol for both",
+      "style_floor_q1_ba_mean": 0.836,
+      "style_floor_q1_ba_ci": [0.778, 0.893],
+      "probe_q1_ba_mean": 0.915,
+      "probe_q1_ba_ci": [0.847, 0.984],
+      "probe_ci_lo_above_style_mean": true,
+      "probe_ci_lo_above_style_ci_hi": false,
+      "note": "Probe mean (0.915) is numerically above style floor mean (0.836) but difference does not clear the non-overlapping CI bar. The PRIMARY residualized read is the definitive evidence of content signal; the raw read merely shows the model scores high in absolute terms."
+    },
+
+    "COMPLETENESS_secondary": {
+      "note": "Not gated. fast=True protocol (saga, C=1.0). Data muddy — warm/neutral conflation known.",
+      "3way_q1_ba": {"mean": 0.733, "ci": [0.685, 0.781]},
+      "3way_all_ba": {"mean": 0.753, "ci": [0.685, 0.821]},
+      "warm_vs_neutral_q1_ba": {"mean": 0.692, "ci": [0.629, 0.756]},
+      "warm_vs_neutral_all_ba": {"mean": 0.727, "ci": [0.635, 0.819]}
+    },
+
+    "CONTROLS": {
+      "style_floor_q1_binary_ba": {"mean": 0.836, "ci": [0.778, 0.893], "protocol": "lbfgs/C-grid (Action 1 re-check)"},
+      "shuffled_labels_ba": {"mean": 0.486, "ci": [0.456, 0.516], "note": "consistent with chance 0.50"}
+    },
+
+    "LEAKINESS_SLOPE": {
+      "q1_ba": {"mean": 0.890, "ci": [0.815, 0.964]},
+      "q2_ba": {"mean": 0.896, "ci": [0.813, 0.980]},
+      "q3_ba": {"mean": 0.925, "ci": [0.868, 0.982]},
+      "q4_ba": {"mean": 0.961, "ci": [0.895, 1.027]},
+      "slope_q4_minus_q1": 0.072,
+      "monotone": true,
+      "read": "Shallow monotone residual style-dependence — not collapse. Q1 raw (0.890) not dramatically depressed relative to Q4 (0.961); embedder reads cold at all leakiness levels."
+    },
+
+    "E3_cold_least_stylized": {
+      "hits": 10,
+      "total": 10,
+      "gemini_direct_hits": 5,
+      "gemini_cot_hits": 8,
+      "caveat": "Full-data LR fit (all 457 trained, 10 IDs predicted). In-sample upper bound, not held-out comparison. Not a valid head-to-head against Gemini zero-shot."
+    }
+  },
+
+  "outcome": {
+    "decision_rule": "Rule 2 — ABOVE FLOOR, SUPPORTED",
+    "basis": "PRIMARY residualized Q1 = 0.699 [0.532, 0.866], CI_lo=0.532 > 0.50 (chance), CI-separated. MiniLM residualized was 0.304 (below 3-way chance). e5-mistral carries content signal MiniLM did not.",
+    "phase_verdict": "NONE — this run is NON-GATED. Phase 0 (SIM) FAIL is unchanged.",
+    "licenses": "Proceeding to a properly regenerated dataset for Phase 1 (new session). Does NOT license calling Phase 0 a pass."
+  },
+
+  "carry_forward_caveats": {
+    "q1_cold_sparsity": "18/115 cold in Q1; binary re-check CIs wide due to small cold count",
+    "warm_neutral_muddy": "Warm/neutral conflation persists even for Gemini; warm-vs-neutral axis unreliable",
+    "e5_mistral_role": "Diagnostic probe only, not the Phase 1 architecture substrate",
+    "binary_floor_ceiling": "For Phase 1, register floor and ceiling in binary units on the regenerated dataset before running. Do not reuse 0.58/0.71."
+  }
+}

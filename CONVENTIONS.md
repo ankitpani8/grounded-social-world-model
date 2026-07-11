@@ -50,3 +50,19 @@ Never commit tokens.  Never print their values in kernel output.
 Every experiment writes `experiments/<phase>/provenance.json` (committed).
 The file is also mirrored to `wandb.run.summary` for the matching run.
 A claim without a provenance record does not count (plan.md §0).
+
+## Derived-quantity persistence (standing rule)
+
+Any derived quantity a downstream run depends on — leakiness scores, quartile
+assignments, extracted features, split indices, OOF predictions — **MUST be
+written to disk and committed in the run that produces it.**
+
+A downstream run must **load the committed artifact**, or fail loudly. It must
+**never** silently recompute an upstream derived quantity from code alone, even
+if the code is deterministic. Provenance is canonical; a derived quantity
+without a committed file does not exist.
+
+*Why:* Phase 0 (SIM) ceiling run computed per-conversation leakiness in-memory
+and never wrote it to disk. The downstream embedder session had to re-derive and
+checksum-verify before it could proceed — a fragile, time-consuming workaround
+that this rule prevents from recurring.
