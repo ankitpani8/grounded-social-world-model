@@ -136,6 +136,8 @@ The labeling bottleneck is the real constraint, not architecture. The audio-desc
 6. **Data:** copyright (features not pixels for movies), scale (mitigated by frozen backbone), staleness, re-identification.
 7. **The meta-principle, one last time:** falsify the negative, never prove the positive. Document what survives. The provenance is the science.
 
+§6, appended — Construct pivot for the second-order target (logged decision). The second-order belief target has been pivoted from belief-about-attitude (warm/cold, the original SIM axis) to belief-about-deceptive-intention (suspicion). This is a deliberate change of what "second-order belief" denotes in the project, driven by data reality: no open corpus carries a native, non-degenerate, first-person second-order attitude belief (CANDOR walled; generation produces style artifacts). Deception games expose a real, held, behaviorally-revealed second-order belief — the vote — scorable against ground-truth role. Track A (Diplomacy sender_label) tests first-order deception readability; Track B (Mafia bystander suspicion) tests second-order belief-about-intention. Belief remains scored as a probability/distribution (plan §6 wall #5), now over suspicion rather than attitude. The attitude axis is not abandoned in principle, but is out of scope until a real attitude-belief corpus becomes available.
+
 ---
 
 ## 7. Repo / tooling scaffolding (Claude Code · VS Code · GitHub)
